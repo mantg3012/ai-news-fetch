@@ -1,4 +1,5 @@
 import type { HealthResponse } from './contracts';
+import { recordSourceFailure, recordSourceSuccess } from './db/ingestRepo';
 import { mapSourceRowToHealthDto, RadarRepository } from './db/repo';
 import type { Env } from './env';
 
@@ -8,20 +9,23 @@ const SERVICE_NAME = 'store-policy-radar';
 const DEGRADED_FAILURE_THRESHOLD = 3;
 
 /**
- * Record source collection success/failure and trigger Lark health alerts when degraded.
+ * Record source collection success/failure in D1 `sources`.
  *
- * TODO(IMPLEMENTATION_BRIEF.md Section 7 - Health check): Owned by Crawler / Phase 0 alerts.
- * - On success: reset `consecutive_failures = 0`, set `last_success_at`.
- * - On failure: increment `consecutive_failures`, store `last_error_at` and `last_error`.
+ * TODO(IMPLEMENTATION_BRIEF.md Section 7 - Health check): Lark health alerts (outside Crawler):
  * - Alert to `LARK_CHAT_ID_ALERT` when `consecutive_failures >= 3` or no success for 48h
  *   (rate-limited to max 1 alert per source per day via `alerts` table).
  */
 export async function recordSourceRunResult(
-  _sourceId: string,
-  _result: { ok: true } | { ok: false; error: string },
-  _env: Env,
+  sourceId: string,
+  result: { ok: true } | { ok: false; error: string },
+  env: Env,
 ): Promise<void> {
-  throw new Error('Not implemented');
+  const now = new Date().toISOString();
+  if (result.ok) {
+    await recordSourceSuccess(env.DB, sourceId, now);
+  } else {
+    await recordSourceFailure(env.DB, sourceId, result.error, now);
+  }
 }
 
 /**

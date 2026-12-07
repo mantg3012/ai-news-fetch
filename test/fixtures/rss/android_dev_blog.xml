@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+    <id>tag:developer.android.com,2026-02:Android-Developers-Blog</id>
+    <title>Android Developers' Blog</title>
+    <updated>2026-12-04T21:04:45.668Z</updated>
+    <generator>https://github.com/jpmonette/feed</generator>
+    <link rel="alternate" href="https://developer.android.com/blog/"/>
+    <link rel="self" href="https://developer.android.com/blog/atom.xml"/>
+    <subtitle>The official Android Developers blog covering the latest news on app development tools, platform updates, training, and documentation for developers across every Android device.</subtitle>
+    <icon>https://developer.android.com/favicon.ico</icon>
+    <entry>
+        <title type="html"><![CDATA[The first beta of Android 18]]></title>
+        <id>tag:developer.android.com,2026-12-04:/blog/posts/the-first-beta-of-android-18</id>
+        <link href="https://developer.android.com/blog/posts/the-first-beta-of-android-18"/>
+        <updated>2026-12-04T21:02:22.556Z</updated>
+        <summary type="html"><![CDATA[Today we're releasing the first beta of Android 18, continuing our work to build a platform that prioritizes privacy, security, and refined performance. This build kicks off our biweekly Android 18 Beta release cycle, running in parallel with the conclusion of the Android 17 QPR3 Beta program. ]]></summary>
+        <author>
+            <name>Matthew McCullough</name>
+            <uri>https://developer.android.com/blog/authors/matthew-mccullough</uri>
+        </author>
+        <published>2026-12-04T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Android 17 QPR2 is live in AOSP]]></title>
+        <id>tag:developer.android.com,2026-12-03:/blog/posts/android-17-qpr-2-is-live-in-aosp</id>
+        <link href="https://developer.android.com/blog/posts/android-17-qpr-2-is-live-in-aosp"/>
+        <updated>2026-12-03T15:54:28.969Z</updated>
+        <summary type="html"><![CDATA[Transparent access to platform code empowers developers, device makers, and the broader Android community to inspect how the OS works, debug edge cases with confidence, and build innovative experiences across an open ecosystem.]]></summary>
+        <author>
+            <name>Daniel Galpin</name>
+            <uri>https://developer.android.com/blog/authors/daniel-galpin</uri>
+        </author>
+        <published>2026-12-03T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Vulkan: The Essential Standard for High-Performance Android Gaming]]></title>
+        <id>tag:developer.android.com,2026-12-02:/blog/posts/vulkan-high-performance-android-gaming</id>
+        <link href="https://developer.android.com/blog/posts/vulkan-high-performance-android-gaming"/>
+        <updated>2026-12-02T16:26:32.887Z</updated>
+        <summary type="html"><![CDATA[Vulkan is not just a replacement for older APIs; it is a fundamental shift in how software communicates with graphics hardware. By shifting direct control from the driver to the application, Vulkan empowers developers to unlock key advantages.]]></summary>
+        <author>
+            <name>Dohyun Kim </name>
+            <uri>https://developer.android.com/blog/authors/dohyun-kim</uri>
+        </author>
+        <published>2026-12-02T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Expanding Android developer verification in 2027]]></title>
+        <id>tag:developer.android.com,2026-11-19:/blog/posts/android-developer-verification-2027</id>
+        <link href="https://developer.android.com/blog/posts/android-developer-verification-2027"/>
+        <updated>2026-11-19T17:34:17.165Z</updated>
+        <summary type="html"><![CDATA[After over a year of joint preparation with industry leaders, regional partners, app distributors, and Android communities, our user protections successfully went live on September 30 for participating stores across Brazil, Indonesia, Singapore, and Thailand.]]></summary>
+        <author>
+            <name>Matthew Forsythe</name>
+            <uri>https://developer.android.com/blog/authors/matthew-forsythe</uri>
+        </author>
+        <published>2026-11-19T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Elevating apps: New adaptive quality standards on Google Play ]]></title>
+        <id>tag:developer.android.com,2026-11-18:/blog/posts/google-play-adaptive-quality-standards</id>
+        <link href="https://developer.android.com/blog/posts/google-play-adaptive-quality-standards"/>
+        <updated>2026-11-23T16:13:18.293Z</updated>
+        <summary type="html"><![CDATA[To give users the premium experience they expect and ensure your apps shine across every screen size, Google Play is introducing new adaptive app quality requirements that go into effect April 2027.]]></summary>
+        <author>
+            <name>Mekka Okereke</name>
+            <uri>https://developer.android.com/blog/authors/mekka-okereke</uri>
+        </author>
+        <published>2026-11-18T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Elevating games: New large screens and foldables quality standards on Google Play]]></title>
+        <id>tag:developer.android.com,2026-11-18:/blog/posts/elevating-game-quality-foldables-large-screens-google-play</id>
+        <link href="https://developer.android.com/blog/posts/elevating-game-quality-foldables-large-screens-google-play"/>
+        <updated>2026-11-18T18:41:31.859Z</updated>
+        <summary type="html"><![CDATA[To give these experiences to players and ensure your games shine across every screen size, Google Play is introducing new large screen quality requirements for games]]></summary>
+        <author>
+            <name>Aurash Mahbod</name>
+            <uri>https://developer.android.com/blog/authors/aurash-mahbod</uri>
+        </author>
+        <published>2026-11-18T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[What's new in the Jetpack Compose November '26 release]]></title>
+        <id>tag:developer.android.com,2026-11-18:/blog/posts/jetpack-compose-november-2026-release</id>
+        <link href="https://developer.android.com/blog/posts/jetpack-compose-november-2026-release"/>
+        <updated>2026-11-18T18:39:19.672Z</updated>
+        <summary type="html"><![CDATA[The Jetpack Compose November ‘26 release is stable! This release brings version 1.13 across core Compose modules (see the full BOM mapping), introducing updates to text, graphics, layouts, performance, and more—along with a few important deprecations and behavior changes to be aware of.
+]]></summary>
+        <author>
+            <name>Meghan Mehta</name>
+            <uri>https://developer.android.com/blog/authors/meghan-mehta</uri>
+        </author>
+        <published>2026-11-18T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Ship smarter keep rules: How library providers can unblock app-level DEX code optimization]]></title>
+        <id>tag:developer.android.com,2026-11-17:/blog/posts/ship-smarter-keep-rules-unblock-dex-optimization</id>
+        <link href="https://developer.android.com/blog/posts/ship-smarter-keep-rules-unblock-dex-optimization"/>
+        <updated>2026-11-17T19:25:02.091Z</updated>
+        <summary type="html"><![CDATA[As Android app and library developers, we all strive for the same goal: performant apps that provide a smooth user experience. A major part of that involves R8, Android’s app optimizer. R8 improves app performance by removing unused code, and optimizing and obfuscating the rest.
+]]></summary>
+        <author>
+            <name>Breana Tate</name>
+            <uri>https://developer.android.com/blog/authors/breana-tate</uri>
+        </author>
+        <published>2026-11-17T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Beyond the app: Expanding buyer reach across new surfaces with Google Play]]></title>
+        <id>tag:developer.android.com,2026-11-16:/blog/posts/beyond-the-app-google-play-buyer-reach</id>
+        <link href="https://developer.android.com/blog/posts/beyond-the-app-google-play-buyer-reach"/>
+        <updated>2026-11-17T18:15:15.371Z</updated>
+        <summary type="html"><![CDATA[Discover how Google Play’s channel expansion tools in Play Console expand buyer reach across store, web, and external surfaces while protecting margins.]]></summary>
+        <author>
+            <name>Phalene Gowling</name>
+            <uri>https://developer.android.com/blog/authors/phalene-gowling</uri>
+        </author>
+        <author>
+            <name>Rejane França</name>
+            <uri>https://developer.android.com/blog/authors/rejane-franca</uri>
+        </author>
+        <published>2026-11-16T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[How SmileID Scaled Identity Verification to 18,000+ Android Device Types with CameraX]]></title>
+        <id>tag:developer.android.com,2026-11-11:/blog/posts/smileid-camerax-android-identity-verification</id>
+        <link href="https://developer.android.com/blog/posts/smileid-camerax-android-identity-verification"/>
+        <updated>2026-11-10T20:18:20.575Z</updated>
+        <summary type="html"><![CDATA[Identity verification apps for banking and SIM registration require clear, high-resolution face captures to detect spoofing and deepfakes. Capturing frames sharp enough for liveness and anti-spoofing checks, without crashing low-memory devices, is a common challenge for Android camera develope]]></summary>
+        <author>
+            <name>Donovan McMurray</name>
+            <uri>https://developer.android.com/blog/authors/donovan-mcmurray</uri>
+        </author>
+        <published>2026-11-11T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Powering Seamless Player Sign-In: Introducing the Open-Source Sign in with Google Plugin for Unity]]></title>
+        <id>tag:developer.android.com,2026-11-10:/blog/posts/open-source-google-sign-in-unity</id>
+        <link href="https://developer.android.com/blog/posts/open-source-google-sign-in-unity"/>
+        <updated>2026-11-10T17:35:22.231Z</updated>
+        <summary type="html"><![CDATA[With Unity powering over half of all mobile titles worldwide, first impressions matter. For game developers, a smooth, reliable player onboarding experience is essential to driving day-one retention and long-term engagement. ]]></summary>
+        <author>
+            <name>Michelle Martin</name>
+            <uri>https://developer.android.com/blog/authors/michelle-martin</uri>
+        </author>
+        <published>2026-11-10T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Build for an expanding lineup of Android XR devices with production-ready tools from Android Developer Summit]]></title>
+        <id>tag:developer.android.com,2026-11-06:/blog/posts/build-android-xr-devices-tools</id>
+        <link href="https://developer.android.com/blog/posts/build-android-xr-devices-tools"/>
+        <updated>2026-11-06T18:16:12.047Z</updated>
+        <summary type="html"><![CDATA[From full immersion at home to glanceable experiences on the go, building on Android XR lets you meet users at any moment across the entire spectrum of spatial applications. At Android Developer Summit, we marked an exciting milestone with the launch of XREAL AURA.]]></summary>
+        <author>
+            <name>Amy Zeppenfeld</name>
+            <uri>https://developer.android.com/blog/authors/amy-zeppenfeld</uri>
+        </author>
+        <author>
+            <name>Vinny DaSilva</name>
+            <uri>https://developer.android.com/blog/authors/vinny-da-silva</uri>
+        </author>
+        <published>2026-11-06T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[What’s new in intelligent apps at the Android Developer Summit]]></title>
+        <id>tag:developer.android.com,2026-11-05:/blog/posts/android-intelligence-system-in-app-agents-ads</id>
+        <link href="https://developer.android.com/blog/posts/android-intelligence-system-in-app-agents-ads"/>
+        <updated>2026-11-06T19:50:49.838Z</updated>
+        <summary type="html"><![CDATA[In the intelligence era, users are no longer just tapping through apps, they express high-level goals and expect AI agents like Gemini to complete multi-step workflows, sometimes across multiple apps on their devices. ]]></summary>
+        <author>
+            <name>Jingyu Shi</name>
+            <uri>https://developer.android.com/blog/authors/jingyu-shi</uri>
+        </author>
+        <published>2026-11-05T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Build for every screen with the latest Jetpack Compose updates from Android Developer Summit ]]></title>
+        <id>tag:developer.android.com,2026-11-04:/blog/posts/build-for-every-screen-jetpack-compose-updates</id>
+        <link href="https://developer.android.com/blog/posts/build-for-every-screen-jetpack-compose-updates"/>
+        <updated>2026-11-04T16:02:17.288Z</updated>
+        <summary type="html"><![CDATA[The Android ecosystem is a multi-device reality that spans phones, foldables, tablets, wearables, in-car displays, XR, and Googlebook. In this landscape, adaptive development is foundational to reaching users wherever they are.]]></summary>
+        <author>
+            <name>Rebecca Gutteridge</name>
+            <uri>https://developer.android.com/blog/authors/rebecca-gutteridge</uri>
+        </author>
+        <published>2026-11-04T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Developing for Today: 50+ New Developer Sessions on Building Apps Today]]></title>
+        <id>tag:developer.android.com,2026-11-02:/blog/posts/building-apps-developer-sessions</id>
+        <link href="https://developer.android.com/blog/posts/building-apps-developer-sessions"/>
+        <updated>2026-11-02T20:14:06.106Z</updated>
+        <summary type="html"><![CDATA[Over 900 attendees joined our event spaces for a keynote about our outlook on the future, demo sessions, dozens of workshops, a hackathon, and for community discussions focused on ideas and feedback on Android platform. ]]></summary>
+        <author>
+            <name>Florina Muntenescu</name>
+            <uri>https://developer.android.com/blog/authors/florina-muntenescu</uri>
+        </author>
+        <published>2026-11-02T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Agentic and Flexible: A next era of Android development]]></title>
+        <id>tag:developer.android.com,2026-10-28:/blog/posts/build-it-your-way-a-next-era-of-android-development</id>
+        <link href="https://developer.android.com/blog/posts/build-it-your-way-a-next-era-of-android-development"/>
+        <updated>2026-10-28T17:54:21.696Z</updated>
+        <summary type="html"><![CDATA[Today, at the Android Dev Summit, we are announcing the broad availability of many tools and APIs designed to remove everyday friction and give you more flexibility to build great Android apps.]]></summary>
+        <author>
+            <name>Matthew McCullough</name>
+            <uri>https://developer.android.com/blog/authors/matthew-mccullough</uri>
+        </author>
+        <published>2026-10-28T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[What's new in Android developer tools and performance at Android Dev Summit]]></title>
+        <id>tag:developer.android.com,2026-10-28:/blog/posts/android-dev-summit-26-developer-tools-performance</id>
+        <link href="https://developer.android.com/blog/posts/android-dev-summit-26-developer-tools-performance"/>
+        <updated>2026-10-28T16:20:49.813Z</updated>
+        <summary type="html"><![CDATA[This year at Android Dev Summit we shared how Android's developer tools are evolving to help you be more productive alongside your agents.]]></summary>
+        <author>
+            <name>Adarsh Fernando</name>
+            <uri>https://developer.android.com/blog/authors/adarsh-fernando</uri>
+        </author>
+        <published>2026-10-28T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Your favorite agents are now integrated in Android Studio]]></title>
+        <id>tag:developer.android.com,2026-10-28:/blog/posts/ai-agents-android-studio-integration</id>
+        <link href="https://developer.android.com/blog/posts/ai-agents-android-studio-integration"/>
+        <updated>2026-10-28T12:53:18.882Z</updated>
+        <summary type="html"><![CDATA[Android Studio Rabbit 2 is now stable and ready for you to use in production. This release includes key features to improve your development such as Bring Your Own Agent, new XR Emulator features, a LeakCanary update, a new agent skills manager tool, AI code review, and more. ]]></summary>
+        <author>
+            <name>Matthew Warner</name>
+            <uri>https://developer.android.com/blog/authors/matthew-warner</uri>
+        </author>
+        <published>2026-10-28T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[A more reliable way to add and edit contacts on Android ]]></title>
+        <id>tag:developer.android.com,2026-10-21:/blog/posts/reliable-way-to-add-and-edit-contacts-android</id>
+        <link href="https://developer.android.com/blog/posts/reliable-way-to-add-and-edit-contacts-android"/>
+        <updated>2026-10-29T13:32:33.490Z</updated>
+        <summary type="html"><![CDATA[Apps that target the upcoming Android release will no longer be able to directly write to contacts with the WRITE_CONTACTS permission.]]></summary>
+        <author>
+            <name>Roxanna Aliabadi Walker</name>
+            <uri>https://developer.android.com/blog/authors/roxanna-walker</uri>
+        </author>
+        <published>2026-10-21T00:00:00.000Z</published>
+    </entry>
+    <entry>
+        <title type="html"><![CDATA[Grab Reduces ANRs by 32% and improves startup time by 35% with R8 and Profile guided optimization]]></title>
+        <id>tag:developer.android.com,2026-10-19:/blog/posts/grab-r8-profile-guided-optimization-anr-startup-time</id>
+        <link href="https://developer.android.com/blog/posts/grab-r8-profile-guided-optimization-anr-startup-time"/>
+        <updated>2026-10-19T15:41:30.077Z</updated>
+        <summary type="html"><![CDATA[Grab is Southeast Asia's leading superapp, offering deliveries, mobility, and financial services to millions of users across eight countries through a single app. ]]></summary>
+        <author>
+            <name>Ajesh Pai</name>
+            <uri>https://developer.android.com/blog/authors/ajesh-pai</uri>
+        </author>
+        <author>
+            <name>Nguyen Van Minh</name>
+            <uri>https://developer.android.com/blog/authors/nguyen-van-minh</uri>
+        </author>
+        <author>
+            <name>Tracy Agyemang</name>
+            <uri>https://developer.android.com/blog/authors/tracy-agyemang</uri>
+        </author>
+        <published>2026-10-19T00:00:00.000Z</published>
+    </entry>
+</feed>
