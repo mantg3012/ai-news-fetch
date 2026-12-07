@@ -20,6 +20,7 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrations,
             TEST_SEED_SQL: seedSql,
             ADMIN_TOKEN: 'test-admin-token',
+            GEMINI_API_KEY: 'test-gemini-api-key',
           },
         },
       }),

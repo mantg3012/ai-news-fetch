@@ -205,5 +205,5 @@ Response:
 
 ### Với PM / Tech Lead / Infra
 
-1. Chốt LLM provider & API key (`ANTHROPIC_API_KEY` theo brief mục 2 hay provider khác) + mức budget tháng.
+1. **LLM Provider (Đã chốt)**: Dùng **Google Gemini API** (`GEMINI_API_KEY`; triage: `gemini-3.5-flash-lite`, extract: `gemini-4-hydrogen`). Cần cấp API key & chốt hạn mức sử dụng.
 2. Tạo D1 database staging dùng chung (`wrangler d1 create`) để 3 tầng có thể ghép thật ở Chặng 4.

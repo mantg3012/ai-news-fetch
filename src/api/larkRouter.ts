@@ -207,6 +207,7 @@ export async function handleLarkRequest(request: Request, env: Env): Promise<Res
           account_types: [],
         },
         summary_vi: eventPayload.summaryVi,
+        title_vi: eventPayload.titleVi,
         evidence_quote: eventPayload.evidenceQuote ?? '',
         confidence: 0.95,
       };

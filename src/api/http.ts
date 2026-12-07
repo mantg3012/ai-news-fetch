@@ -7,6 +7,7 @@ export interface LogEntry {
   sourceId: string | null;
   step: string;
   msg: string;
+  meta?: Record<string, unknown>;
 }
 
 export function logJson(entry: LogEntry): void {

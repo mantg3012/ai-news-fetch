@@ -1,6 +1,6 @@
 # Progress — Backend Classify & API Layer
 
-- **Branch**: `feature/add-ai-classify`
+- **Branch**: `feature/gemini-ai-pipeline` (tách từ `main` `7361b73`)
 - **Phạm vi phụ trách**: Tầng giữa — AI Classification Pipeline (`triage`, `extract`, `score`, batch orchestrator) + HTTP REST API cho Frontend.
 - **Tài liệu tham chiếu**: `IMPLEMENTATION_BRIEF.md`, `docs/api-contract.md`, `src/db/migrations/0001_init.sql`, `technical-debt-be-classify.md`.
 
@@ -13,8 +13,8 @@
 | Base    | Init project Cloudflare Workers + TS strict + D1 schema + config + stubs | ✅ Done    | Merged trên `main` (`cad0697`)                                                                      |
 | Chặng 0 | Định nghĩa Input/Output Contracts (Zod + TS + Docs + Tests)              | ✅ Done    | Đã có `src/contracts/*`, `docs/api-contract.md`, `test/contracts.test.ts`; chờ các bên review mục 5 |
 | Chặng 1 | D1 Repo + Seed Fixtures + REST API Endpoints (mở khoá FE)                | ✅ Done    | Đã có `src/db/repo.ts`, `src/db/seed/dev_seed.sql`, `src/api/*`, `src/health.ts` + 23 tests pass    |
-| Chặng 2 | LLM Client (`src/llm/client.ts`), Prompts & Zod Schemas                  | ⬜ Todo    | Test offline với mock `fetch`                                                                       |
-| Chặng 3 | AI Pipeline (`triage` → `extract` → `score` → `classify` batch)          | ⬜ Todo    | Chạy trên fixtures + D1 local                                                                       |
+| Chặng 2 | LLM Client (`src/llm/client.ts`), Prompts & Zod Schemas                  | ✅ Done    | Gemini Interactions API `v1` qua `fetch` + Zod v4 (0 dep mới) + 15 unit tests offline               |
+| Chặng 3 | AI Pipeline (`triage` → `extract` → `score` → `classify` batch)          | ✅ Done    | `triage.ts`, `extract.ts`, `score.ts`, `classify.ts` + nối `/api/admin/classify` & `scheduled()`    |
 | Chặng 4 | Tích hợp 3 đầu (Crawler ↔ Middle ↔ FE) & tinh chỉnh prompt/rule          | ⬜ Todo    | Cần D1 staging / dữ liệu thật                                                                       |
 
 ---
@@ -42,24 +42,24 @@
 
 ### Chặng 2 — LLM Client, Prompts & Schemas
 
-- [ ] Implement `src/llm/client.ts` (structured JSON output, Zod validation, timeout, retry 2 lần khi 429/5xx, log JSON 1 dòng kèm usage)
-- [ ] Tạo schemas Zod trong `src/llm/schemas/` (`triage.ts`, `extract.ts`)
-- [ ] Tạo prompt templates trong `src/llm/prompts/` (`triage.ts`, `extract.ts`)
-- [ ] Unit tests cho `src/llm/client.ts` với mock `fetch` (không gọi mạng thật)
+- [x] Implement `src/llm/client.ts` (Gemini Interactions API `v1`, `store: false`, structured JSON output từ Zod v4, Zod validation, timeout, retry 2 lần khi 429/5xx/network/timeout, log JSON 1 dòng kèm token usage)
+- [x] Tạo schemas Zod trong `src/llm/schemas/` (`triage.ts`, `extract.ts`) và đồng bộ `title_vi` vào `ExtractedPolicy`
+- [x] Tạo prompt templates & bộ cắt budget nội dung trong `src/llm/prompts/` (`budget.ts`, `triage.ts`, `extract.ts`)
+- [x] Unit tests cho `src/llm/client.ts`, schemas và prompts (`test/llm.test.ts`) với mock `fetch` (không gọi mạng thật)
 
 ### Chặng 3 — AI Classification Pipeline
 
-- [ ] Implement `src/pipeline/triage.ts`:
-  - [ ] Lọc rule trước bằng `config/keywords.yaml` (`exclude` → `include`)
-  - [ ] Gọi LLM model nhỏ cho item qua lọc keyword
-- [ ] Implement `src/pipeline/extract.ts`:
-  - [ ] Gọi LLM model lớn trả `ExtractedPolicy` validate bằng `zod`
-  - [ ] Guardrail cứng: `source.trust !== 'official'` ⇒ ép `effective_date = null`
-  - [ ] Guardrail cứng: kiểm tra `evidence_quote` có trong `body` gốc (hạ `confidence` nếu không khớp)
-- [ ] Implement `src/pipeline/score.ts` (tính `severity` 0..100 và đối chiếu `apps` → `event_impacts`)
-- [ ] Tạo batch orchestrator (`src/pipeline/classify.ts`), đảm bảo idempotent và giới hạn batch size
-- [ ] Nối orchestrator vào `POST /api/admin/classify` và `scheduled()` trong `src/index.ts`
-- [ ] Unit + integration tests cho `triage.ts`, `extract.ts`, `score.ts`, `classify.ts` dùng fixtures
+- [x] Implement `src/pipeline/triage.ts`:
+  - [x] Lọc rule trước bằng `config/keywords.yaml` (`exclude` word-boundary → `include`, không tin mù `items.keyword_hits`, chặn body rỗng)
+  - [x] Gọi LLM model nhỏ (`gemini-3.5-flash-lite`) cho item qua lọc keyword
+- [x] Implement `src/pipeline/extract.ts`:
+  - [x] Gọi LLM model lớn (`gemini-4-hydrogen`, `thinking_level: low`, tự fallback sang `gemini-3.8-flash` khi gặp lỗi tạm thời 503/429) trả `ExtractedPolicy` validate bằng `zod`
+  - [x] Guardrail cứng: `source.trust !== 'official'` ⇒ ép `effective_date = null`
+  - [x] Guardrail cứng: kiểm tra `evidence_quote` có trong `body`/`title` gốc sau chuẩn hoá (hạ `confidence <= 0.4` nếu không khớp)
+- [x] Implement `src/pipeline/score.ts` (tính `severity` 0..100, `deriveInitialEventStatus` chống leo thang `action_needed` khi `confidence` thấp, và đối chiếu `apps` → `event_impacts`)
+- [x] Tạo batch orchestrator (`src/pipeline/classify.ts`), đảm bảo idempotent (`resolveOrCreateEventId`), hỗ trợ `dryRun`, chống poison-pill (chỉ đánh dấu `triage_result = 'error'` cho lỗi vĩnh viễn; giữ `NULL` cho lỗi tạm thời 503/429/timeout và thiếu `GEMINI_API_KEY`), giới hạn batch size `<= 10`
+- [x] Nối orchestrator vào `POST /api/admin/classify` (`src/api/router.ts`) và `scheduled()` (`src/index.ts`)
+- [x] Unit + integration tests cho `triage.ts`, `extract.ts`, `score.ts`, `classify.ts`, `POST /api/admin/classify` và `scheduled()` (`test/pipeline.test.ts`, `test/api.test.ts`) dùng fixtures & D1 local
 
 ### Chặng 4 — Tích hợp & Ổn định
 
@@ -83,14 +83,17 @@
 
 ## 4. Change Log
 
-| Ngày       | Commit / PR               | Thay đổi                                                                                                                                                                                                                                               |
-| ---------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-07 | `cad0697`                 | Khởi tạo base project trên `main` (Workers, TS strict, D1 `0001_init.sql`, YAML config + Zod, stubs, Vitest).                                                                                                                                          |
-| 2026-12-07 | `feature/add-ai-classify` | Tạo `progress-be-classify.md` và `technical-debt-be-classify.md`.                                                                                                                                                                                      |
-| 2026-12-07 | `feature/add-ai-classify` | Hoàn thành Chặng 0: tạo `src/contracts/crawler.ts`, `src/contracts/api.ts`, `src/contracts/index.ts`, `docs/api-contract.md`, `test/contracts.test.ts` và đồng bộ types với `src/pipeline/extract.ts`, `src/pipeline/score.ts`.                        |
-| 2026-12-07 | `feature/add-ai-classify` | PM chốt LLM provider là **Google Gemini API** (`GEMINI_API_KEY`, `gemini-3.5-flash-lite` cho triage, `gemini-4-hydrogen` cho extract); cập nhật `src/env.ts`, `wrangler.toml`, stubs và docs.                                                          |
-| 2026-12-07 | `feature/add-ai-classify` | Hoàn thành Chặng 1: implement `src/db/repo.ts`, `src/health.ts`, `src/db/seed/dev_seed.sql`, `src/api/http.ts`, `src/api/router.ts`, wire `src/index.ts`, bật observability & CORS, và viết integration tests `test/repo.test.ts`, `test/api.test.ts`. |
-| 2026-12-07 | `feature/add-ai-classify` | Tạo môi trường staging (`store-policy-radar-staging` + D1 `store-policy-radar-db-staging` `dfff55f5-b5d5-440c-a71d-52761af1c71c`), apply migration + seed dữ liệu mẫu cho FE, và xác nhận đã gửi contract/DTO cho FE.                                  |
+| Ngày       | Commit / PR                  | Thay đổi                                                                                                                                                                                                                                                                                 |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-07 | `cad0697`                    | Khởi tạo base project trên `main` (Workers, TS strict, D1 `0001_init.sql`, YAML config + Zod, stubs, Vitest).                                                                                                                                                                            |
+| 2026-12-07 | `feature/add-ai-classify`    | Tạo `progress-be-classify.md` và `technical-debt-be-classify.md`.                                                                                                                                                                                                                        |
+| 2026-12-07 | `feature/add-ai-classify`    | Hoàn thành Chặng 0: tạo `src/contracts/crawler.ts`, `src/contracts/api.ts`, `src/contracts/index.ts`, `docs/api-contract.md`, `test/contracts.test.ts` và đồng bộ types với `src/pipeline/extract.ts`, `src/pipeline/score.ts`.                                                          |
+| 2026-12-07 | `feature/add-ai-classify`    | PM chốt LLM provider là **Google Gemini API** (`GEMINI_API_KEY`, `gemini-3.5-flash-lite` cho triage, `gemini-4-hydrogen` cho extract); cập nhật `src/env.ts`, `wrangler.toml`, stubs và docs.                                                                                            |
+| 2026-12-07 | `feature/add-ai-classify`    | Hoàn thành Chặng 1: implement `src/db/repo.ts`, `src/health.ts`, `src/db/seed/dev_seed.sql`, `src/api/http.ts`, `src/api/router.ts`, wire `src/index.ts`, bật observability & CORS, và viết integration tests `test/repo.test.ts`, `test/api.test.ts`.                                   |
+| 2026-12-07 | `feature/add-ai-classify`    | Tạo môi trường staging (`store-policy-radar-staging` + D1 `store-policy-radar-db-staging` `dfff55f5-b5d5-440c-a71d-52761af1c71c`), apply migration + seed dữ liệu mẫu cho FE, và xác nhận đã gửi contract/DTO cho FE.                                                                    |
+| 2026-12-07 | `7361b73` (`main`)           | Thêm `AGENTS.md` & `CLAUDE.md` định nghĩa ranh giới Stream A/B cho AI agent; merge toàn bộ Chặng 0 + Chặng 1 lên `main`.                                                                                                                                                                 |
+| 2026-12-07 | `feature/gemini-ai-pipeline` | Hoàn thành Chặng 2: implement `src/llm/client.ts` (Gemini Interactions `v1` qua `fetch`, 0 dep mới, retry/timeout/JSON usage log), `src/llm/schemas/{triage,extract}.ts`, `src/llm/prompts/{budget,triage,extract}.ts`, `src/llm/index.ts`, và 15 unit tests offline `test/llm.test.ts`. |
+| 2026-12-07 | `feature/gemini-ai-pipeline` | Hoàn thành Chặng 3: implement `src/pipeline/{triage,extract,score,classify}.ts`, nối vào `POST /api/admin/classify` & `scheduled()` (giữ nguyên schema `0001_init.sql`), bổ sung `test/pipeline.test.ts` và cập nhật `test/api.test.ts` (52/52 tests pass).                              |
 
 ---
 
@@ -116,4 +119,5 @@
 - [x] Tạo Cloudflare Worker `store-policy-radar` + D1 database `store-policy-radar-db` (`de2b6302-7d51-4112-b449-c0d04df92a5c`), apply migration remote và cập nhật `wrangler.toml`.
 - [x] Nạp secrets `GEMINI_API_KEY` và `ADMIN_TOKEN` lên Cloudflare Worker.
 - [x] Tạo môi trường staging riêng (`store-policy-radar-staging` + `store-policy-radar-db-staging` `dfff55f5-b5d5-440c-a71d-52761af1c71c`), apply migration + seed dữ liệu mẫu và deploy để FE test độc lập.
-- [ ] (Khi bước sang Chặng 2–3) Nạp `GEMINI_API_KEY` & `ADMIN_TOKEN` cho Worker staging (`npx wrangler secret put ... --env staging`).
+- [ ] (Trước khi test Chặng 3 trên staging) Nạp `GEMINI_API_KEY` & `ADMIN_TOKEN` cho Worker staging (`npx wrangler secret put ... --env staging`).
+- [ ] (Cho `score.ts` ở Chặng 3) Chuẩn bị danh sách profile 10–12 app thật (permissions, sdks, target_sdk, category, markets) để nạp vào bảng `apps`.
