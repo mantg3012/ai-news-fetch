@@ -1,4 +1,4 @@
-import type { Collector, Env, RawItem, SourceConfig } from './types';
+import type { CollectResult, Collector, Env, SourceConfig } from './types';
 
 /**
  * Reddit community collector (Phase 2).
@@ -8,7 +8,7 @@ import type { Collector, Env, RawItem, SourceConfig } from './types';
  * - Collect summaries and links from configured subreddits (r/androiddev, r/iOSProgramming, r/AppDevelopers).
  */
 export class RedditCollector implements Collector {
-  async collect(_source: SourceConfig, _env: Env): Promise<RawItem[]> {
+  async collect(_source: SourceConfig, _env: Env): Promise<CollectResult> {
     throw new Error('Not implemented');
   }
 }

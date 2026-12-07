@@ -2,18 +2,18 @@ import { logJson } from './api/http';
 import { handleApiRequest } from './api/router';
 import { DEFAULT_CLASSIFY_BATCH_SIZE } from './contracts';
 import type { Env } from './env';
+import { dispatchCron, handleCrawlRequest } from './ingest/dispatch';
 import { classifyPendingItems } from './pipeline/classify';
 
 const worker: ExportedHandler<Env> = {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+    if (new URL(request.url).pathname === '/api/admin/crawl') {
+      return handleCrawlRequest(request, env);
+    }
     return handleApiRequest(request, env);
   },
 
-  async scheduled(
-    controller: ScheduledController,
-    env: Env,
-    _ctx: ExecutionContext,
-  ): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     logJson({
       level: 'info',
       sourceId: null,
@@ -21,8 +21,8 @@ const worker: ExportedHandler<Env> = {
       msg: `Cron triggered: ${controller.cron}`,
     });
 
-    // TODO(Stream A - Crawler, IMPLEMENTATION_BRIEF.md Section 4 & Section 7):
-    // Dispatch collectors and daily digest matching `controller.cron` here.
+    // Crawler: each source matching this cron runs in its own invocation via SELF (D8).
+    ctx.waitUntil(dispatchCron(controller.cron, env));
 
     if (!env.GEMINI_API_KEY?.trim()) {
       logJson({

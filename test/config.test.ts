@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import wranglerToml from '../wrangler.toml?raw';
 import {
   getKeywordsConfig,
   getSourcesConfig,
@@ -7,11 +8,46 @@ import {
   parseSourcesConfig,
 } from '../src/config';
 
+function extractWranglerCrons(toml: string): string[] {
+  const lines = toml.split(/\r?\n/);
+  let inTriggers = false;
+  const triggerLines: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/#.*$/, '').trim();
+    if (line.length === 0) {
+      continue;
+    }
+    if (line.startsWith('[')) {
+      inTriggers = line === '[triggers]';
+      continue;
+    }
+    if (inTriggers) {
+      triggerLines.push(line);
+    }
+  }
+
+  const triggersBody = triggerLines.join('\n');
+  const match = /\bcrons\s*=\s*\[([\s\S]*?)\]/.exec(triggersBody);
+  if (!match?.[1]) {
+    return [];
+  }
+
+  const crons: string[] = [];
+  for (const itemMatch of match[1].matchAll(/["']([^"']+)["']/g)) {
+    const cron = itemMatch[1];
+    if (cron !== undefined) {
+      crons.push(cron);
+    }
+  }
+  return crons;
+}
+
 describe('config loader and Zod validation', () => {
   it('loads and validates bundled config/sources.yaml and config/keywords.yaml', () => {
     const config = loadConfig();
 
-    expect(config.sources).toHaveLength(6);
+    expect(config.sources).toHaveLength(7);
     expect(getSourcesConfig()).toEqual(config.sources);
     expect(getKeywordsConfig()).toEqual(config.keywords);
 
@@ -23,6 +59,7 @@ describe('config loader and Zod validation', () => {
       'android_dev_blog',
       'apple_dev_news',
       'apple_review_guidelines',
+      'apple_upcoming_requirements',
     ]);
 
     for (const source of config.sources) {
@@ -31,7 +68,7 @@ describe('config loader and Zod validation', () => {
     }
 
     const htmlDiffSources = config.sources.filter((source) => source.kind === 'html_diff');
-    expect(htmlDiffSources).toHaveLength(4);
+    expect(htmlDiffSources).toHaveLength(5);
     for (const source of htmlDiffSources) {
       expect(source.selector.length).toBeGreaterThan(0);
       expect(source.section_by.length).toBeGreaterThan(0);
@@ -42,6 +79,19 @@ describe('config loader and Zod validation', () => {
     expect(config.keywords.include).toContain('privacy manifest');
     expect(config.keywords.include).toHaveLength(17);
     expect(config.keywords.exclude).toEqual(['job', 'hiring']);
+  });
+
+  it('ensures every source schedule matches a cron trigger in wrangler.toml', () => {
+    const crons = extractWranglerCrons(wranglerToml);
+    expect(crons.length).toBeGreaterThan(0);
+
+    const sources = getSourcesConfig();
+    for (const source of sources) {
+      expect(
+        crons,
+        `Source "${source.id}" schedule "${source.schedule}" must be in wrangler.toml`,
+      ).toContain(source.schedule);
+    }
   });
 
   it('rejects duplicate source ids', () => {

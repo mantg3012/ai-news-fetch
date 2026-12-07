@@ -31,6 +31,9 @@ export interface Env {
   REDDIT_CLIENT_ID?: string;
   REDDIT_CLIENT_SECRET?: string;
 
+  /** Service binding back to this Worker so cron runs each source in its own invocation (D8). */
+  SELF?: Fetcher;
+
   /** Optional Cloudflare bindings for JS rendering (Phase 0+ on demand) and Phase 1+ pipeline. */
   BROWSER?: Fetcher;
   PIPELINE_QUEUE?: Queue;

@@ -3,3 +3,4 @@ dist
 .wrangler
 coverage
 package-lock.json
+test/fixtures

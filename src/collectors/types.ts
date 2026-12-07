@@ -23,8 +23,14 @@ export interface RawItem {
  * Contract implemented by all source collectors (rss, html_diff, reddit, forum).
  * See IMPLEMENTATION_BRIEF.md Section 6.
  */
+export interface CollectResult {
+  items: RawItem[];
+  /** Runs after `items` are stored (html_diff: write the new snapshot), so a failed insert keeps the old one. */
+  commit?: () => Promise<void>;
+}
+
 export interface Collector {
-  collect(source: SourceConfig, env: Env): Promise<RawItem[]>;
+  collect(source: SourceConfig, env: Env): Promise<CollectResult>;
 }
 
 export type { SourceConfig } from '../config';

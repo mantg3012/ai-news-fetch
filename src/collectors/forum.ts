@@ -1,4 +1,4 @@
-import type { Collector, Env, RawItem, SourceConfig } from './types';
+import type { CollectResult, Collector, Env, SourceConfig } from './types';
 
 /**
  * Developer forum collector (Phase 2).
@@ -8,7 +8,7 @@ import type { Collector, Env, RawItem, SourceConfig } from './types';
  * - Respect robots.txt and avoid concurrent requests to the same domain.
  */
 export class ForumCollector implements Collector {
-  async collect(_source: SourceConfig, _env: Env): Promise<RawItem[]> {
+  async collect(_source: SourceConfig, _env: Env): Promise<CollectResult> {
     throw new Error('Not implemented');
   }
 }

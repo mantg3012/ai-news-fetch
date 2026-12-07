@@ -4,9 +4,9 @@ sources:
     platform: android
     trust: official
     kind: html_diff
-    url: https://play.google.com/about/updates-resources/updates/
+    url: https://support.google.com/googleplay/android-developer/table/12921780
     schedule: '0 */12 * * *'
-    selector: main
+    selector: article
     section_by: tr
 
   - id: play_console_announcements
@@ -17,7 +17,7 @@ sources:
     url: https://support.google.com/googleplay/android-developer/announcements/13412212
     schedule: '0 */12 * * *'
     selector: article
-    section_by: li
+    section_by: h2
     render_js: false
 
   - id: android_play_policies
@@ -26,16 +26,16 @@ sources:
     trust: official
     kind: html_diff
     url: https://developer.android.com/distribute/play-policies
-    schedule: '0 1 * * *'
+    schedule: '0 */12 * * *'
     selector: article
-    section_by: h2
+    section_by: h3
 
   - id: android_dev_blog
     name: Android Developers Blog
     platform: android
     trust: official
     kind: rss
-    url: https://android-developers.googleblog.com/feeds/posts/default
+    url: https://developer.android.com/static/blog/atom.xml
     schedule: '0 * * * *'
 
   - id: apple_dev_news
@@ -43,7 +43,7 @@ sources:
     platform: ios
     trust: official
     kind: rss
-    url: https://developer.apple.com/news/rss/news.rss
+    url: https://developer.apple.com/news/rss/
     schedule: '0 * * * *'
 
   - id: apple_review_guidelines
@@ -52,6 +52,16 @@ sources:
     trust: official
     kind: html_diff
     url: https://developer.apple.com/app-store/review/guidelines/
-    schedule: '0 2 * * *'
+    schedule: '0 */12 * * *'
     selector: main
-    section_by: h3
+    section_by: 'li[data-sidenav]' # each numbered guideline (1.1, 1.2…); h3 gives 8 chapters over 8k chars
+
+  - id: apple_upcoming_requirements
+    name: Apple – Upcoming Requirements
+    platform: ios
+    trust: official
+    kind: html_diff
+    url: https://developer.apple.com/support/upcoming-requirements/
+    schedule: '0 */12 * * *'
+    selector: main
+    section_by: h2

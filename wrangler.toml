@@ -32,6 +32,10 @@ database_name = "store-policy-radar-db"
 database_id = "de2b6302-7d51-4112-b449-c0d04df92a5c"
 migrations_dir = "src/db/migrations"
 
+[[services]]
+binding = "SELF"
+service = "store-policy-radar"
+
 # Keep cron trigger count small; the scheduled() dispatcher selects sources matching each tick.
 [triggers]
 crons = [
@@ -57,6 +61,10 @@ binding = "DB"
 database_name = "store-policy-radar-db-staging"
 database_id = "dfff55f5-b5d5-440c-a71d-52761af1c71c"
 migrations_dir = "src/db/migrations"
+
+[[env.staging.services]]
+binding = "SELF"
+service = "store-policy-radar-staging"
 
 [env.staging.triggers]
 crons = []
