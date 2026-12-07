@@ -1,0 +1,30 @@
+/**
+ * Cloudflare Worker runtime environment bindings, vars, and secrets.
+ * See IMPLEMENTATION_BRIEF.md Section 2, Section 5, Section 7, and Section 8.
+ */
+export interface Env {
+  /** Cloudflare D1 database binding (Phase 0+). */
+  DB: D1Database;
+
+  /** Base URL for Lark/Feishu Open API (e.g. https://open.larksuite.com or https://open.feishu.cn). */
+  LARK_BASE_URL: string;
+
+  /** Phase 0 secrets (configured via `wrangler secret put` or local `.dev.vars`). */
+  LARK_APP_ID?: string;
+  LARK_APP_SECRET?: string;
+  LARK_CHAT_ID_ALERT?: string;
+  LARK_CHAT_ID_DIGEST?: string;
+  ADMIN_TOKEN?: string;
+
+  /** Phase 1 secrets. */
+  ANTHROPIC_API_KEY?: string;
+
+  /** Phase 2 secrets. */
+  REDDIT_CLIENT_ID?: string;
+  REDDIT_CLIENT_SECRET?: string;
+
+  /** Optional Cloudflare bindings for JS rendering (Phase 0+ on demand) and Phase 1+ pipeline. */
+  BROWSER?: Fetcher;
+  PIPELINE_QUEUE?: Queue;
+  VECTORIZE?: VectorizeIndex;
+}

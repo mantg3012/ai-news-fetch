@@ -1,0 +1,44 @@
+name = "store-policy-radar"
+main = "src/index.ts"
+compatibility_date = "2026-03-01"
+
+# Bundle YAML config files as raw text modules at build time
+[[rules]]
+type = "Text"
+globs = ["**/*.yaml"]
+fallthrough = true
+
+[vars]
+# Can be switched to https://open.feishu.cn if using Feishu
+LARK_BASE_URL = "https://open.larksuite.com"
+
+# D1 database (Phase 0+): create via `npx wrangler d1 create store-policy-radar-db`
+# and replace database_id below before deploying to Cloudflare.
+[[d1_databases]]
+binding = "DB"
+database_name = "store-policy-radar-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "src/db/migrations"
+
+# Keep cron trigger count small; the scheduled() dispatcher selects sources matching each tick.
+[triggers]
+crons = [
+  "0 * * * *",
+  "0 */12 * * *",
+  "0 2 * * 1-5"
+]
+
+# Phase 1+ bindings (uncomment and configure when entering Phase 1):
+# [[queues.producers]]
+# binding = "PIPELINE_QUEUE"
+# queue = "store-policy-radar-pipeline"
+#
+# [[queues.consumers]]
+# queue = "store-policy-radar-pipeline"
+#
+# [[vectorize]]
+# binding = "VECTORIZE"
+# index_name = "store-policy-radar-items"
+#
+# [browser]
+# binding = "BROWSER"

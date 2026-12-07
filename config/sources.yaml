@@ -1,0 +1,57 @@
+sources:
+  - id: play_policy_deadlines
+    name: Google Play – Policy Deadlines
+    platform: android
+    trust: official
+    kind: html_diff
+    url: https://play.google.com/about/updates-resources/updates/
+    schedule: '0 */12 * * *'
+    selector: main
+    section_by: tr
+
+  - id: play_console_announcements
+    name: Play Console Help – Announcements
+    platform: android
+    trust: official
+    kind: html_diff
+    url: https://support.google.com/googleplay/android-developer/announcements/13412212
+    schedule: '0 */12 * * *'
+    selector: article
+    section_by: li
+    render_js: false
+
+  - id: android_play_policies
+    name: developer.android.com – Play policies
+    platform: android
+    trust: official
+    kind: html_diff
+    url: https://developer.android.com/distribute/play-policies
+    schedule: '0 1 * * *'
+    selector: article
+    section_by: h2
+
+  - id: android_dev_blog
+    name: Android Developers Blog
+    platform: android
+    trust: official
+    kind: rss
+    url: https://android-developers.googleblog.com/feeds/posts/default
+    schedule: '0 * * * *'
+
+  - id: apple_dev_news
+    name: Apple Developer News
+    platform: ios
+    trust: official
+    kind: rss
+    url: https://developer.apple.com/news/rss/news.rss
+    schedule: '0 * * * *'
+
+  - id: apple_review_guidelines
+    name: App Review Guidelines
+    platform: ios
+    trust: official
+    kind: html_diff
+    url: https://developer.apple.com/app-store/review/guidelines/
+    schedule: '0 2 * * *'
+    selector: main
+    section_by: h3

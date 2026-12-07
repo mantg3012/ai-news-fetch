@@ -1,0 +1,21 @@
+include:
+  - policy
+  - deadline
+  - target api
+  - targetSdk
+  - permission
+  - suspended
+  - suspension
+  - terminated
+  - removed from
+  - takedown
+  - enforcement
+  - data safety
+  - account deletion
+  - foreground service
+  - billing
+  - review guideline
+  - privacy manifest
+exclude:
+  - 'job'
+  - 'hiring'
