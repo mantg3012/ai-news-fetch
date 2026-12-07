@@ -1,7 +1,8 @@
+import type { ImpactLevel } from '../contracts/api';
 import type { Env } from '../env';
 import type { ExtractedPolicy } from './extract';
 
-export type ImpactLevel = 'direct' | 'possible' | 'none';
+export type { ImpactLevel } from '../contracts/api';
 
 export interface AppImpactAssessment {
   packageName: string;

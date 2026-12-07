@@ -9,6 +9,13 @@ export interface Env {
   /** Base URL for Lark/Feishu Open API (e.g. https://open.larksuite.com or https://open.feishu.cn). */
   LARK_BASE_URL: string;
 
+  /** Comma-separated allowed CORS origins for Frontend HTTP API calls (or `*`). */
+  ALLOWED_ORIGINS?: string;
+
+  /** Gemini model names configured via wrangler.toml [vars]. */
+  GEMINI_TRIAGE_MODEL?: string;
+  GEMINI_EXTRACT_MODEL?: string;
+
   /** Phase 0 secrets (configured via `wrangler secret put` or local `.dev.vars`). */
   LARK_APP_ID?: string;
   LARK_APP_SECRET?: string;
@@ -16,8 +23,8 @@ export interface Env {
   LARK_CHAT_ID_DIGEST?: string;
   ADMIN_TOKEN?: string;
 
-  /** Phase 1 secrets. */
-  ANTHROPIC_API_KEY?: string;
+  /** Phase 1 secrets (Google Gemini API). */
+  GEMINI_API_KEY?: string;
 
   /** Phase 2 secrets. */
   REDDIT_CLIENT_ID?: string;

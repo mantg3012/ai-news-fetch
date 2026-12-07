@@ -1,42 +1,10 @@
+import { logJson } from './api/http';
+import { handleApiRequest } from './api/router';
 import type { Env } from './env';
 
-interface LogEntry {
-  level: 'info' | 'warn' | 'error';
-  sourceId: string | null;
-  step: string;
-  msg: string;
-}
-
-function logJson(entry: LogEntry): void {
-  console.log(JSON.stringify(entry));
-}
-
 const worker: ExportedHandler<Env> = {
-  async fetch(request: Request, _env: Env, _ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-
-    logJson({
-      level: 'info',
-      sourceId: null,
-      step: 'fetch',
-      msg: `${request.method} ${url.pathname}`,
-    });
-
-    // TODO(IMPLEMENTATION_BRIEF.md Section 7): Implement real GET /health from D1,
-    // POST /run?source=<id>, POST /digest/preview (with X-Admin-Token),
-    // and Section 8 Lark interactive card callback endpoint.
-    if (request.method === 'GET' && url.pathname === '/health') {
-      return Response.json(
-        {
-          status: 'ok',
-          service: 'store-policy-radar',
-          sources: [],
-        },
-        { status: 200 },
-      );
-    }
-
-    return Response.json({ error: 'Not found' }, { status: 404 });
+  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+    return handleApiRequest(request, env);
   },
 
   async scheduled(
@@ -51,8 +19,8 @@ const worker: ExportedHandler<Env> = {
       msg: `Cron triggered: ${controller.cron}`,
     });
 
-    // TODO(IMPLEMENTATION_BRIEF.md Section 4 & Section 7): Dispatch collectors whose
-    // `schedule` matches the current cron tick and trigger daily digest on schedule.
+    // TODO(IMPLEMENTATION_BRIEF.md Section 4 & Section 7; progress-be-classify.md Stage 3):
+    // Dispatch collectors and periodic AI classification batch on schedule.
   },
 
   async queue(batch: MessageBatch<unknown>, _env: Env, _ctx: ExecutionContext): Promise<void> {

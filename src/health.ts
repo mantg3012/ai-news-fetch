@@ -1,16 +1,16 @@
-import type { SourceHealthRow } from './db/repo';
+import type { HealthResponse } from './contracts';
+import { mapSourceRowToHealthDto, RadarRepository } from './db/repo';
 import type { Env } from './env';
 
-export interface HealthReport {
-  status: 'ok' | 'degraded';
-  checkedAt: string;
-  sources: SourceHealthRow[];
-}
+export type HealthReport = HealthResponse;
+
+const SERVICE_NAME = 'store-policy-radar';
+const DEGRADED_FAILURE_THRESHOLD = 3;
 
 /**
  * Record source collection success/failure and trigger Lark health alerts when degraded.
  *
- * TODO(IMPLEMENTATION_BRIEF.md Section 7 - Health check):
+ * TODO(IMPLEMENTATION_BRIEF.md Section 7 - Health check): Owned by Crawler / Phase 0 alerts.
  * - On success: reset `consecutive_failures = 0`, set `last_success_at`.
  * - On failure: increment `consecutive_failures`, store `last_error_at` and `last_error`.
  * - Alert to `LARK_CHAT_ID_ALERT` when `consecutive_failures >= 3` or no success for 48h
@@ -25,10 +25,20 @@ export async function recordSourceRunResult(
 }
 
 /**
- * Build the live health report returned by `GET /health`.
- *
- * TODO(IMPLEMENTATION_BRIEF.md Section 7 - Endpoint `GET /health`): Query D1 `sources` table.
+ * Build the live health report returned by `GET /health` and `GET /api/health`.
  */
-export async function getHealthReport(_env: Env): Promise<HealthReport> {
-  throw new Error('Not implemented');
+export async function getHealthReport(env: Env, now: Date = new Date()): Promise<HealthResponse> {
+  const repo = new RadarRepository(env.DB);
+  const rows = await repo.listSourceHealth();
+  const sources = rows.map(mapSourceRowToHealthDto);
+  const isDegraded = sources.some(
+    (source) => source.enabled && source.consecutiveFailures >= DEGRADED_FAILURE_THRESHOLD,
+  );
+
+  return {
+    status: isDegraded ? 'degraded' : 'ok',
+    service: SERVICE_NAME,
+    checkedAt: now.toISOString(),
+    sources,
+  };
 }
