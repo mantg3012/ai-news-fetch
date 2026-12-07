@@ -4,10 +4,7 @@ export function ListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="space-y-3" role="status" aria-busy="true" aria-label="Đang tải dữ liệu">
       {Array.from({ length: rows }).map((_, idx) => (
-        <div
-          key={idx}
-          className="surface-card rounded-xl p-4 animate-pulse"
-        >
+        <div key={idx} className="surface-card rounded-xl p-4 animate-pulse">
           <div className="flex items-center justify-between gap-4">
             <div className="h-4 w-36 rounded bg-[var(--color-bg-subtle)]" />
             <div className="h-5 w-24 rounded bg-[var(--color-bg-subtle)]" />
@@ -32,14 +29,8 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <div
-      role="status"
-      className="surface-card rounded-xl px-6 py-12 text-center"
-    >
-      <Inbox
-        className="mx-auto h-10 w-10 text-[var(--color-text-muted)]"
-        aria-hidden="true"
-      />
+    <div role="status" className="surface-card rounded-xl px-6 py-12 text-center">
+      <Inbox className="mx-auto h-10 w-10 text-[var(--color-text-muted)]" aria-hidden="true" />
       <h3 className="mt-3 text-base font-semibold text-[var(--color-text-primary)]">{title}</h3>
       <p className="mx-auto mt-1 max-w-md text-sm text-[var(--color-text-muted)]">{description}</p>
       {actionLabel && onAction && (
@@ -56,10 +47,16 @@ export function EmptyState({
 }
 
 export function ErrorState({
+  title,
   message,
+  endpoint,
+  hint,
   onRetry,
 }: {
+  title?: string;
   message: string;
+  endpoint?: string;
+  hint?: string;
   onRetry: () => void;
 }) {
   return (
@@ -67,17 +64,29 @@ export function ErrorState({
       role="alert"
       className="rounded-xl border border-[var(--color-critical-border)] bg-[var(--color-critical-bg)] px-5 py-6"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
           <AlertCircle
             className="mt-0.5 h-5 w-5 shrink-0 text-[var(--color-critical-text)]"
             aria-hidden="true"
           />
-          <div>
+          <div className="min-w-0 space-y-1.5">
             <h3 className="text-sm font-semibold text-[var(--color-critical-text)]">
-              Không thể tải dữ liệu từ API
+              {title ?? 'Không thể tải dữ liệu từ API'}
             </h3>
-            <p className="mt-0.5 text-sm text-[var(--color-text-secondary)]">{message}</p>
+            <p className="whitespace-pre-line break-words text-sm text-[var(--color-text-primary)]">
+              {message}
+            </p>
+            {endpoint && (
+              <p className="font-mono-code break-all text-xs text-[var(--color-text-muted)]">
+                Endpoint: {endpoint}
+              </p>
+            )}
+            {hint && (
+              <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                <strong>Gợi ý xử lý:</strong> {hint}
+              </p>
+            )}
           </div>
         </div>
         <button

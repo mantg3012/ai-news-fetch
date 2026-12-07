@@ -2,7 +2,7 @@ import { ArrowUpRight, ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews';
 import { useStagedEntrance } from '../hooks/useGsapAnimations';
-import { apiClient, type DataSourceMode } from '../services/apiClient';
+import { apiClient } from '../services/apiClient';
 import type { ItemDto, ItemTriageFilter, PaginationMeta, SourceHealthDto } from '../types/api';
 import { formatHcmDateTime } from '../utils/format';
 
@@ -30,11 +30,9 @@ const TRIAGE_LABELS: Record<ItemTriageFilter, { label: string; bg: string; text:
 };
 
 export function ItemsView({
-  mode,
   sources,
   onOpenEvent,
 }: {
-  mode: DataSourceMode;
   sources: SourceHealthDto[];
   onOpenEvent: (eventId: string) => void;
 }) {
@@ -59,7 +57,7 @@ export function ItemsView({
     setIsLoading(true);
     setError(null);
     apiClient
-      .listItems(mode, {
+      .listItems({
         sourceId: sourceId || undefined,
         triageResult: (triageResult || undefined) as ItemTriageFilter | undefined,
         limit: 25,
@@ -82,11 +80,14 @@ export function ItemsView({
     return () => {
       cancelled = true;
     };
-  }, [mode, sourceId, triageResult, reloadTick]);
+  }, [sourceId, triageResult, reloadTick]);
 
   return (
     <div ref={viewRef} className="space-y-5">
-      <header data-gsap-enter className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+      <header
+        data-gsap-enter
+        className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between"
+      >
         <div>
           <h1 className="text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">
             Tin gốc thu thập (Raw Items)
@@ -103,7 +104,10 @@ export function ItemsView({
       <section data-gsap-enter className="surface-card rounded-xl p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="items-source" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="items-source"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Lọc theo nguồn
             </label>
             <select
@@ -121,7 +125,10 @@ export function ItemsView({
             </select>
           </div>
           <div>
-            <label htmlFor="items-triage" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="items-triage"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Trạng thái triage
             </label>
             <select
@@ -178,7 +185,9 @@ export function ItemsView({
                         </span>
                       )}
                       {item.digestedAt ? (
-                        <span className="text-xs text-[var(--color-text-muted)]">Đã gửi digest</span>
+                        <span className="text-xs text-[var(--color-text-muted)]">
+                          Đã gửi digest
+                        </span>
                       ) : (
                         <span className="text-xs font-medium text-[var(--color-accent-text)]">
                           Chưa gửi digest

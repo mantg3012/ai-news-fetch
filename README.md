@@ -56,11 +56,30 @@ npm run db:migrate:remote
 
 Migration nằm tại `src/db/migrations/0001_init.sql` với đầy đủ các bảng: `sources`, `snapshots`, `items`, `events`, `apps`, `event_impacts`, `alerts`.
 
+Nạp dữ liệu mẫu local (6 nguồn, 3 apps, 3 events, 6 items, 4 impacts) để phát triển & test API với Frontend:
+
+```bash
+npm run db:seed:local
+```
+
+### Môi trường Staging (dành cho Frontend & Crawler ghép test)
+
+- **Staging Worker URL**: `https://store-policy-radar-staging.study-compass.workers.dev`
+- **Staging D1**: `store-policy-radar-db-staging` (tách biệt hoàn toàn với production, tắt auto-cron)
+
+```bash
+npm run db:migrate:staging   # Apply migration lên D1 staging
+npm run db:seed:staging      # Nạp dữ liệu mẫu lên D1 staging
+npm run deploy:staging       # Deploy Worker staging
+```
+
 ## 4. Cấu hình biến môi trường & Secrets
 
 ### Biến thường (`wrangler.toml`)
 
-`LARK_BASE_URL` mặc định là `https://open.larksuite.com` (có thể đổi sang `https://open.feishu.cn` nếu dùng Feishu).
+- `LARK_BASE_URL` mặc định là `https://open.larksuite.com` (có thể đổi sang `https://open.feishu.cn` nếu dùng Feishu).
+- `GEMINI_TRIAGE_MODEL` mặc định là `gemini-3.5-flash-lite` (triage nhanh, chi phí thấp).
+- `GEMINI_EXTRACT_MODEL` mặc định là `gemini-4-hydrogen` (trích xuất structured output JSON).
 
 ### Secrets cho local development (`.dev.vars`)
 
@@ -74,8 +93,8 @@ LARK_CHAT_ID_ALERT=oc_xxx
 LARK_CHAT_ID_DIGEST=oc_xxx
 ADMIN_TOKEN=change-me
 
-# Phase 1
-ANTHROPIC_API_KEY=sk-ant-xxx
+# Phase 1 (Google Gemini API — lấy key tại https://aistudio.google.com/apikey)
+GEMINI_API_KEY=AIza...
 
 # Phase 2
 REDDIT_CLIENT_ID=xxx
@@ -91,8 +110,8 @@ npx wrangler secret put LARK_CHAT_ID_ALERT
 npx wrangler secret put LARK_CHAT_ID_DIGEST
 npx wrangler secret put ADMIN_TOKEN
 
-# Phase 1+
-npx wrangler secret put ANTHROPIC_API_KEY
+# Phase 1+ (Google Gemini API)
+npx wrangler secret put GEMINI_API_KEY
 
 # Phase 2+
 npx wrangler secret put REDDIT_CLIENT_ID
@@ -107,16 +126,14 @@ npm run dev
 npx wrangler dev
 ```
 
-Kiểm tra health endpoint tĩnh:
+Kiểm tra nhanh các endpoint REST API (chi tiết xem `docs/api-contract.md`):
 
 ```bash
 curl http://localhost:8787/health
-```
-
-Kết quả trả về:
-
-```json
-{ "status": "ok", "service": "store-policy-radar", "sources": [] }
+curl "http://localhost:8787/api/events?sort=severity"
+curl http://localhost:8787/api/events/evt_target_api_35
+curl "http://localhost:8787/api/items?triageResult=pending"
+curl http://localhost:8787/api/apps
 ```
 
 ## 6. Kiểm tra chất lượng code & test

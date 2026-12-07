@@ -19,13 +19,7 @@ import {
   formatHcmDateTime,
   formatRelativeDeadline,
 } from '../utils/format';
-import {
-  ImpactBadge,
-  PlatformBadge,
-  SeverityPill,
-  StatusBadge,
-  TrustBadge,
-} from './StatusBadges';
+import { ImpactBadge, PlatformBadge, SeverityPill, StatusBadge, TrustBadge } from './StatusBadges';
 import { ErrorState, ListSkeleton } from './StateViews';
 
 const STATUS_OPTIONS: EventStatus[] = [
@@ -132,16 +126,16 @@ export function EventDetailDrawer({
                 <SeverityPill severity={detail.severity} />
                 <StatusBadge status={detail.status} />
                 <PlatformBadge platform={detail.platform} />
-                <TrustBadge
-                  hasOfficial={detail.hasOfficial}
-                  corroboration={detail.corroboration}
-                />
+                <TrustBadge hasOfficial={detail.hasOfficial} corroboration={detail.corroboration} />
                 <span className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]">
                   {EVENT_TYPE_LABELS[detail.type]}
                 </span>
               </div>
 
-              <section aria-label="Tóm tắt chính sách" className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-4">
+              <section
+                aria-label="Tóm tắt chính sách"
+                className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-4"
+              >
                 <p className="text-sm leading-relaxed text-[var(--color-text-primary)]">
                   {detail.summaryVi}
                 </p>
@@ -149,10 +143,14 @@ export function EventDetailDrawer({
                   <div>
                     <dt className="text-[var(--color-text-muted)]">Ngày hiệu lực</dt>
                     <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)] tabular-nums">
-                      <CalendarClock className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
+                      <CalendarClock
+                        className="h-3.5 w-3.5 text-[var(--color-accent-text)]"
+                        aria-hidden="true"
+                      />
                       {detail.hasOfficial && detail.effectiveDate ? (
                         <span>
-                          {formatHcmDate(detail.effectiveDate)} ({formatRelativeDeadline(detail.effectiveDate)})
+                          {formatHcmDate(detail.effectiveDate)} (
+                          {formatRelativeDeadline(detail.effectiveDate)})
                         </span>
                       ) : (
                         <span className="font-normal text-[var(--color-text-muted)]">
@@ -355,12 +353,18 @@ export function EventDetailDrawer({
                             className="mt-2 inline-flex items-start gap-1.5 text-sm font-medium text-[var(--color-accent-text)] hover:underline"
                           >
                             <span>{item.title ?? item.url}</span>
-                            <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <ExternalLink
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
                           </a>
 
                           {item.evidenceQuote && (
                             <blockquote className="mt-2.5 flex gap-2 rounded-lg border-l-2 border-[var(--color-accent-solid)] bg-[var(--color-accent-soft)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
-                              <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
+                              <Quote
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]"
+                                aria-hidden="true"
+                              />
                               <span>{item.evidenceQuote}</span>
                             </blockquote>
                           )}
@@ -373,7 +377,9 @@ export function EventDetailDrawer({
                                 className="btn-interactive inline-flex items-center gap-1.5 rounded-md border border-[var(--color-border-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]"
                               >
                                 <FileDiff className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{isDiffOpen ? 'Ẩn nội dung cũ' : 'Xem diff trước thay đổi'}</span>
+                                <span>
+                                  {isDiffOpen ? 'Ẩn nội dung cũ' : 'Xem diff trước thay đổi'}
+                                </span>
                                 {isDiffOpen ? (
                                   <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                                 ) : (

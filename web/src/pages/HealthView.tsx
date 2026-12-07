@@ -50,7 +50,10 @@ export function HealthView({
       {isLoading && <ListSkeleton rows={3} />}
       {!isLoading && error && <ErrorState message={error} onRetry={onRetry} />}
       {!isLoading && !error && !health && (
-        <EmptyState title="Không có dữ liệu health" description="Không nhận được phản hồi từ /api/health." />
+        <EmptyState
+          title="Không có dữ liệu health"
+          description="Không nhận được phản hồi từ /api/health."
+        />
       )}
 
       {!isLoading && !error && health && (

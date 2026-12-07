@@ -1,4 +1,5 @@
-import { env } from 'cloudflare:test';
+import { applyD1Migrations } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env';
 import { handleLarkCardCallback } from '../src/outputs/lark/callback';
@@ -8,57 +9,26 @@ import { buildDailyDigest } from '../src/outputs/lark/digest';
 import type { ExtractedPolicy } from '../src/pipeline/extract';
 import type { ScoreResult } from '../src/pipeline/score';
 
-const TEST_SCHEMA_STATEMENTS = [
-  `CREATE TABLE IF NOT EXISTS sources (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, platform TEXT NOT NULL, kind TEXT NOT NULL,
-    trust TEXT NOT NULL, url TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
-    last_success_at TEXT, last_error_at TEXT, last_error TEXT, consecutive_failures INTEGER NOT NULL DEFAULT 0
-  )`,
-  `CREATE TABLE IF NOT EXISTS items (
-    id TEXT PRIMARY KEY, source_id TEXT NOT NULL, url TEXT NOT NULL, title TEXT, body TEXT,
-    diff_before TEXT, author TEXT, published_at TEXT, fetched_at TEXT NOT NULL,
-    content_hash TEXT NOT NULL UNIQUE, keyword_hits TEXT, triage_result TEXT,
-    extracted_json TEXT, event_id TEXT, digested_at TEXT
-  )`,
-  `CREATE TABLE IF NOT EXISTS events (
-    id TEXT PRIMARY KEY, type TEXT NOT NULL, platform TEXT NOT NULL, title_vi TEXT NOT NULL,
-    summary_vi TEXT NOT NULL, effective_date TEXT, affects_json TEXT,
-    has_official INTEGER NOT NULL DEFAULT 0, corroboration INTEGER NOT NULL DEFAULT 1,
-    severity INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'new',
-    first_seen TEXT NOT NULL, last_seen TEXT NOT NULL
-  )`,
-  `CREATE TABLE IF NOT EXISTS alerts (
-    id TEXT PRIMARY KEY, event_id TEXT, kind TEXT NOT NULL, channel TEXT NOT NULL,
-    sent_at TEXT NOT NULL, lark_message_id TEXT, state_fingerprint TEXT,
-    ack_by TEXT, feedback TEXT, task_id TEXT
-  )`,
-  `CREATE TABLE IF NOT EXISTS event_impacts (
-    event_id TEXT NOT NULL, package_name TEXT NOT NULL, impact TEXT NOT NULL,
-    reason TEXT, action_vi TEXT, due_date TEXT, PRIMARY KEY (event_id, package_name)
-  )`,
-];
-
 function getWorkerEnv(): Env {
   return env as unknown as Env;
 }
 
-describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
+describe('Lark Bot outputs (digest, alert card, callback, client, larkRouter)', () => {
   beforeAll(async () => {
-    const workerEnv = getWorkerEnv();
-    await workerEnv.DB.batch(
-      TEST_SCHEMA_STATEMENTS.map((sql) => workerEnv.DB.prepare(sql)),
-    );
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   });
 
   beforeEach(async () => {
     resetLarkTokenCache();
     vi.restoreAllMocks();
-    const workerEnv = getWorkerEnv();
-    await workerEnv.DB.batch([
-      workerEnv.DB.prepare('DELETE FROM alerts'),
-      workerEnv.DB.prepare('DELETE FROM items'),
-      workerEnv.DB.prepare('DELETE FROM events'),
-      workerEnv.DB.prepare('DELETE FROM sources'),
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM alerts'),
+      env.DB.prepare('DELETE FROM event_impacts'),
+      env.DB.prepare('DELETE FROM items'),
+      env.DB.prepare('DELETE FROM snapshots'),
+      env.DB.prepare('DELETE FROM events'),
+      env.DB.prepare('DELETE FROM apps'),
+      env.DB.prepare('DELETE FROM sources'),
     ]);
   });
 
@@ -77,7 +47,7 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
 
   it('buildDailyDigest prioritizes keyword hits, groups by platform/source, and caps at 25 items', async () => {
     const workerEnv = getWorkerEnv();
-    await workerEnv.DB.prepare(
+    await env.DB.prepare(
       `INSERT INTO sources (id, name, platform, kind, trust, url, enabled)
        VALUES ('android_dev_blog', 'Android Developers Blog', 'android', 'rss', 'official', 'https://android-developers.googleblog.com/feeds/posts/default', 1)`,
     ).run();
@@ -86,7 +56,7 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
     for (let i = 1; i <= 27; i += 1) {
       const hasKw = i >= 25;
       inserts.push(
-        workerEnv.DB.prepare(
+        env.DB.prepare(
           `INSERT INTO items (id, source_id, url, title, body, diff_before, fetched_at, content_hash, keyword_hits, digested_at)
            VALUES (?, 'android_dev_blog', ?, ?, 'Body', ?, ?, ?, ?, NULL)`,
         ).bind(
@@ -100,7 +70,7 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
         ),
       );
     }
-    await workerEnv.DB.batch(inserts);
+    await env.DB.batch(inserts);
 
     const preview = await buildDailyDigest(workerEnv, new Date('2026-12-07T02:00:00.000Z'));
 
@@ -112,14 +82,30 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
     expect(androidGroup).toHaveLength(25);
     expect(androidGroup[0]?.title).toContain('Urgent Policy');
     expect(androidGroup.some((item) => item.isUpdate)).toBe(true);
+
     const previewWithAppLink = await buildDailyDigest(
       { ...workerEnv, LARK_APP_ID: 'cli_test_app', WEB_APP_URL: 'http://localhost:5174' },
       new Date('2026-12-07T02:00:00.000Z'),
     );
-    expect(JSON.stringify(previewWithAppLink.card)).toContain(
+    const serializedDigest = JSON.stringify(previewWithAppLink.card);
+    expect(serializedDigest).toContain(
+      'https://applink.larksuite.com/client/web_app/open?appId=cli_test_app&mode=window',
+    );
+    expect(serializedDigest).toContain('**[Cập nhật]**');
+    expect(serializedDigest).not.toContain('`[Cập nhật]`');
+    expect(serializedDigest).toContain('+19 tin khác');
+
+    const previewCustomMode = await buildDailyDigest(
+      {
+        ...workerEnv,
+        LARK_APP_ID: 'cli_test_app',
+        LARK_WEB_APP_MODE: 'appCenter',
+      },
+      new Date('2026-12-07T02:00:00.000Z'),
+    );
+    expect(JSON.stringify(previewCustomMode.card)).toContain(
       'https://applink.larksuite.com/client/web_app/open?appId=cli_test_app&mode=appCenter',
     );
-    expect(JSON.stringify(previewWithAppLink.card)).toContain('+19 tin khác');
 
     const previewFallback = await buildDailyDigest(
       { ...workerEnv, LARK_APP_ID: undefined, WEB_APP_URL: 'http://localhost:5174' },
@@ -128,7 +114,7 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
     expect(JSON.stringify(previewFallback.card)).toContain('http://localhost:5174');
   });
 
-  it('buildAlertCard enforces red/orange/blue headers, official-only effective_date, AppLink, and fallback', () => {
+  it('buildAlertCard enforces red/orange/blue headers, AppLink modes (default window), and fallback', () => {
     const extracted: ExtractedPolicy = {
       type: 'deadline',
       platform: 'android',
@@ -183,6 +169,38 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
     expect(serializedAppLink).not.toContain('Trích dẫn gốc');
     expect(serializedAppLink).not.toContain('Hành động đề xuất theo app');
     expect(serializedAppLink).toContain(
+      'https://applink.larksuite.com/client/web_app/open?appId=cli_test_app&mode=window&path=%2F%3FeventId%3Devt_test_1',
+    );
+
+    const cardSidebarOverride = buildAlertCard(
+      'evt_test_1',
+      extracted,
+      score,
+      ['https://play.google.com/policy'],
+      {
+        titleVi: 'Deadline API 35',
+        hasOfficial: true,
+        larkAppId: 'cli_test_app',
+        webAppMode: 'sidebar-semi',
+      },
+    );
+    expect(JSON.stringify(cardSidebarOverride)).toContain(
+      'https://applink.larksuite.com/client/web_app/open?appId=cli_test_app&mode=sidebar-semi&path=%2F%3FeventId%3Devt_test_1',
+    );
+
+    const cardAppCenterOverride = buildAlertCard(
+      'evt_test_1',
+      extracted,
+      score,
+      ['https://play.google.com/policy'],
+      {
+        titleVi: 'Deadline API 35',
+        hasOfficial: true,
+        larkAppId: 'cli_test_app',
+        webAppMode: 'appCenter',
+      },
+    );
+    expect(JSON.stringify(cardAppCenterOverride)).toContain(
       'https://applink.larksuite.com/client/web_app/open?appId=cli_test_app&mode=appCenter&path=%2F%3FeventId%3Devt_test_1',
     );
 
@@ -206,7 +224,7 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
 
   it('handleLarkCardCallback verifies challenge and updates D1 event feedback', async () => {
     const workerEnv = getWorkerEnv();
-    await workerEnv.DB.prepare(
+    await env.DB.prepare(
       `INSERT INTO events (id, type, platform, title_vi, summary_vi, has_official, corroboration, severity, status, first_seen, last_seen)
        VALUES ('evt_cb_1', 'deadline', 'android', 'Test Event', 'Summary', 1, 1, 80, 'new', '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z')`,
     ).run();
@@ -232,9 +250,7 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
     const seenJson = (await seenRes.json()) as { toast: { type: string; content: string } };
     expect(seenJson.toast.type).toBe('success');
 
-    const updatedEvent = await workerEnv.DB.prepare(
-      'SELECT status FROM events WHERE id = ?',
-    )
+    const updatedEvent = await env.DB.prepare('SELECT status FROM events WHERE id = ?')
       .bind('evt_cb_1')
       .first<{ status: string }>();
     expect(updatedEvent?.status).toBe('monitoring');
@@ -273,16 +289,57 @@ describe('Lark Bot outputs (digest, alert card, callback, client)', () => {
       LARK_APP_SECRET: 'sec_test',
     };
 
-    const result = await client.sendInteractiveCard(
-      'oc_group_1',
-      { elements: [] },
-      mockEnv,
-    );
+    const result = await client.sendInteractiveCard('oc_group_1', { elements: [] }, mockEnv);
     expect(result.messageId).toBe('om_msg_123');
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
     const tokenAgain = await client.getTenantAccessToken(mockEnv);
     expect(tokenAgain).toBe('tok_cached');
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('larkRouter enforces X-Admin-Token and serves digest preview and Lark callback via Worker fetch', async () => {
+    const unauthRes = await exports.default.fetch(
+      new Request('http://localhost/digest/preview', { method: 'POST' }),
+    );
+    expect(unauthRes.status).toBe(401);
+
+    const previewRes = await exports.default.fetch(
+      new Request('http://localhost/digest/preview', {
+        method: 'POST',
+        headers: { 'X-Admin-Token': 'test-admin-token' },
+      }),
+    );
+    expect(previewRes.status).toBe(200);
+    const previewJson = (await previewRes.json()) as { totalItems: number; card: unknown };
+    expect(previewJson.totalItems).toBe(0);
+    expect(previewJson.card).toBeTruthy();
+
+    const sendDigestPreviewRes = await exports.default.fetch(
+      new Request('http://localhost/api/admin/lark/send-digest', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Token': 'test-admin-token',
+        },
+        body: JSON.stringify({ previewOnly: true }),
+      }),
+    );
+    expect(sendDigestPreviewRes.status).toBe(200);
+    const sendDigestPreviewJson = (await sendDigestPreviewRes.json()) as {
+      data: { messageId: string | null; preview: { totalItems: number } };
+    };
+    expect(sendDigestPreviewJson.data.messageId).toBeNull();
+    expect(sendDigestPreviewJson.data.preview.totalItems).toBe(0);
+
+    const callbackRes = await exports.default.fetch(
+      new Request('http://localhost/lark/callback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'url_verification', challenge: 'xyz789' }),
+      }),
+    );
+    expect(callbackRes.status).toBe(200);
+    expect(await callbackRes.json()).toEqual({ challenge: 'xyz789' });
   });
 });

@@ -1,11 +1,3 @@
-import {
-  MOCK_APPS,
-  MOCK_DIGEST_PREVIEW,
-  MOCK_EVENTS,
-  MOCK_HEALTH,
-  MOCK_IMPACTS,
-  MOCK_ITEMS,
-} from '../data/mockData';
 import type {
   AppDto,
   DigestPreview,
@@ -24,16 +16,57 @@ import type {
   SendLarkCardResponse,
 } from '../types/api';
 
-export const STAGING_API_BASE =
+export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ||
   'https://store-policy-radar-staging.study-compass.workers.dev';
+
+export const LARK_WORKER_BASE_URL =
+  (import.meta.env.VITE_LARK_WORKER_BASE_URL as string | undefined)?.replace(/\/+$/, '') || '';
 
 const DEFAULT_ADMIN_TOKEN =
   (import.meta.env.VITE_ADMIN_TOKEN as string | undefined) ?? 'dev-admin-token';
 
-export type DataSourceMode = 'staging' | 'local' | 'mock';
+export interface FormattedApiError {
+  message: string;
+  endpoint?: string;
+  hint?: string;
+}
 
-const mockEventsState: EventDetailDto[] = MOCK_EVENTS.map((event) => ({ ...event }));
+export class ApiRequestError extends Error {
+  readonly status: number | null;
+  readonly code: string | null;
+  readonly endpoint: string;
+  readonly hint: string | null;
+
+  constructor(options: {
+    message: string;
+    status: number | null;
+    code: string | null;
+    endpoint: string;
+    hint: string | null;
+  }) {
+    super(options.message);
+    this.name = 'ApiRequestError';
+    this.status = options.status;
+    this.code = options.code;
+    this.endpoint = options.endpoint;
+    this.hint = options.hint;
+  }
+}
+
+export function formatApiError(err: unknown, fallbackMessage: string): FormattedApiError {
+  if (err instanceof ApiRequestError) {
+    return {
+      message: err.message,
+      endpoint: err.endpoint,
+      hint: err.hint ?? undefined,
+    };
+  }
+  if (err instanceof Error && err.message) {
+    return { message: err.message };
+  }
+  return { message: fallbackMessage };
+}
 
 function buildQueryString(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
@@ -46,33 +79,128 @@ function buildQueryString(params: Record<string, string | number | undefined>): 
   return encoded ? `?${encoded}` : '';
 }
 
-function resolveDataUrl(mode: DataSourceMode, path: string): string {
-  if (mode === 'staging') {
-    return `${STAGING_API_BASE}${path}`;
+function resolveApiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`;
+}
+
+function resolveLarkUrl(path: string): string {
+  return `${LARK_WORKER_BASE_URL}${path}`;
+}
+
+function isLarkRouteUrl(url: string): boolean {
+  return url.startsWith('/digest') || url.startsWith('/api/admin/lark') || url.startsWith('/lark');
+}
+
+function parseErrorPayload(rawText: string): { code: string | null; message: string | null } {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { code: null, message: null };
   }
-  return path;
+
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      error?: { code?: unknown; message?: unknown } | unknown;
+      message?: unknown;
+    };
+    if (parsed.error && typeof parsed.error === 'object') {
+      const errObj = parsed.error as { code?: unknown; message?: unknown };
+      return {
+        code: typeof errObj.code === 'string' && errObj.code.trim() ? errObj.code.trim() : null,
+        message:
+          typeof errObj.message === 'string' && errObj.message.trim()
+            ? errObj.message.trim()
+            : null,
+      };
+    }
+    if (typeof parsed.error === 'string' && parsed.error.trim()) {
+      return { code: null, message: parsed.error.trim() };
+    }
+    if (typeof parsed.message === 'string' && parsed.message.trim()) {
+      return { code: null, message: parsed.message.trim() };
+    }
+  } catch {
+    // non-JSON response body
+  }
+
+  return {
+    code: null,
+    message: trimmed.slice(0, 240),
+  };
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  });
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const endpoint = `${method} ${url}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    const rawErrMessage = err instanceof Error ? err.message : String(err);
+    throw new ApiRequestError({
+      status: null,
+      code: 'NETWORK_ERROR',
+      endpoint,
+      message: `Không kết nối được tới máy chủ API (${rawErrMessage})`,
+      hint: 'Kiểm tra kết nối mạng, cấu hình CORS (ALLOWED_ORIGINS) hoặc trạng thái Cloudflare Worker.',
+    });
+  }
 
   if (!response.ok) {
-    let message = `HTTP ${response.status}`;
-    try {
-      const errBody = (await response.json()) as { error?: { message?: string } };
-      if (errBody.error?.message) {
-        message = errBody.error.message;
-      }
-    } catch {
-      // ignore parse failure
+    const rawText = await response.text();
+    const { code: parsedCode, message: parsedMessage } = parseErrorPayload(rawText);
+
+    if (response.status === 500 && !parsedMessage && isLarkRouteUrl(url)) {
+      throw new ApiRequestError({
+        status: 500,
+        code: 'WORKER_UNREACHABLE',
+        endpoint,
+        message: 'HTTP 500 — Không kết nối được tới Cloudflare Worker xử lý Lark Bot.',
+        hint: 'Worker local (http://127.0.0.1:8787) chưa chạy hoặc đã dừng. Hãy chạy "npx wrangler dev --port 8787 --ip 127.0.0.1" hoặc cấu hình VITE_LARK_WORKER_BASE_URL.',
+      });
     }
-    throw new Error(message);
+
+    if (response.status === 401) {
+      const code = parsedCode ?? 'UNAUTHORIZED';
+      throw new ApiRequestError({
+        status: 401,
+        code,
+        endpoint,
+        message: `HTTP 401 (${code}) — ${parsedMessage || 'Thiếu hoặc sai X-Admin-Token'}`,
+        hint: 'Kiểm tra VITE_ADMIN_TOKEN trong web/.env phải khớp với ADMIN_TOKEN trong .dev.vars hoặc Worker secret.',
+      });
+    }
+
+    if (response.status === 404) {
+      const code = parsedCode ?? 'NOT_FOUND';
+      throw new ApiRequestError({
+        status: 404,
+        code,
+        endpoint,
+        message: `HTTP 404 (${code}) — ${parsedMessage || 'Không tìm thấy endpoint hoặc dữ liệu yêu cầu'}`,
+        hint: 'Kiểm tra Worker đang trỏ tới đã bật route Lark (src/api/larkRouter.ts) hoặc ID bản ghi còn tồn tại.',
+      });
+    }
+
+    const detail = parsedMessage || response.statusText || 'Lỗi máy chủ không xác định';
+    const message = `HTTP ${response.status}${parsedCode ? ` (${parsedCode})` : ''} — ${detail}`;
+    const hint = /LARK_|Lark/i.test(detail)
+      ? 'Kiểm tra biến LARK_APP_ID, LARK_APP_SECRET, LARK_CHAT_ID_ALERT, LARK_CHAT_ID_DIGEST trong .dev.vars và đảm bảo Bot đã được thêm vào nhóm & publish version.'
+      : null;
+
+    throw new ApiRequestError({
+      status: response.status,
+      code: parsedCode,
+      endpoint,
+      message,
+      hint,
+    });
   }
 
   return (await response.json()) as T;
@@ -84,47 +212,11 @@ export function isLarkWebView(): boolean {
 }
 
 export const apiClient = {
-  async getHealth(mode: DataSourceMode): Promise<HealthResponse> {
-    if (mode === 'mock') return MOCK_HEALTH;
-    return fetchJson<HealthResponse>(resolveDataUrl(mode, '/api/health'));
+  async getHealth(): Promise<HealthResponse> {
+    return fetchJson<HealthResponse>(resolveApiUrl('/api/health'));
   },
 
-  async listEvents(mode: DataSourceMode, query: ListEventsQuery): Promise<ListEventsResponse> {
-    if (mode === 'mock') {
-      let filtered = [...mockEventsState];
-      if (query.platform) filtered = filtered.filter((e) => e.platform === query.platform);
-      if (query.status) filtered = filtered.filter((e) => e.status === query.status);
-      if (query.type) filtered = filtered.filter((e) => e.type === query.type);
-      if (query.minSeverity !== undefined) {
-        filtered = filtered.filter((e) => e.severity >= (query.minSeverity ?? 0));
-      }
-      if (query.packageName) {
-        filtered = filtered.filter((e) =>
-          e.impacts.some((imp) => imp.packageName === query.packageName && imp.impact !== 'none'),
-        );
-      }
-      if (query.q) {
-        const needle = query.q.toLowerCase();
-        filtered = filtered.filter(
-          (e) =>
-            e.titleVi.toLowerCase().includes(needle) ||
-            e.summaryVi.toLowerCase().includes(needle),
-        );
-      }
-      const limit = query.limit ?? 20;
-      const offset = query.offset ?? 0;
-      const slice = filtered.slice(offset, offset + limit);
-      return {
-        data: slice,
-        pagination: {
-          total: filtered.length,
-          limit,
-          offset,
-          hasMore: offset + limit < filtered.length,
-        },
-      };
-    }
-
+  async listEvents(query: ListEventsQuery): Promise<ListEventsResponse> {
     const qs = buildQueryString({
       platform: query.platform,
       status: query.status,
@@ -136,48 +228,19 @@ export const apiClient = {
       limit: query.limit,
       offset: query.offset,
     });
-    return fetchJson<ListEventsResponse>(resolveDataUrl(mode, `/api/events${qs}`));
+    return fetchJson<ListEventsResponse>(resolveApiUrl(`/api/events${qs}`));
   },
 
-  async getEventDetail(mode: DataSourceMode, eventId: string): Promise<EventDetailDto> {
-    if (mode === 'mock') {
-      const found = mockEventsState.find((e) => e.id === eventId);
-      if (!found) throw new Error(`Không tìm thấy sự kiện ${eventId}`);
-      return found;
-    }
+  async getEventDetail(eventId: string): Promise<EventDetailDto> {
     const res = await fetchJson<GetEventDetailResponse>(
-      resolveDataUrl(mode, `/api/events/${encodeURIComponent(eventId)}`),
+      resolveApiUrl(`/api/events/${encodeURIComponent(eventId)}`),
     );
     return res.data;
   },
 
-  async patchEvent(
-    mode: DataSourceMode,
-    eventId: string,
-    body: PatchEventBody,
-  ): Promise<EventSummaryDto> {
-    if (mode === 'mock') {
-      const idx = mockEventsState.findIndex((e) => e.id === eventId);
-      if (idx === -1) throw new Error(`Không tìm thấy sự kiện ${eventId}`);
-      const current = mockEventsState[idx]!;
-      const nextStatus =
-        body.status ??
-        (body.feedback === 'irrelevant'
-          ? 'dismissed'
-          : body.feedback === 'seen' && current.status === 'new'
-            ? 'monitoring'
-            : current.status);
-      const updated: EventDetailDto = {
-        ...current,
-        status: nextStatus,
-        lastSeen: new Date().toISOString(),
-      };
-      mockEventsState[idx] = updated;
-      return updated;
-    }
-
+  async patchEvent(eventId: string, body: PatchEventBody): Promise<EventSummaryDto> {
     const res = await fetchJson<PatchEventResponse>(
-      resolveDataUrl(mode, `/api/events/${encodeURIComponent(eventId)}`),
+      resolveApiUrl(`/api/events/${encodeURIComponent(eventId)}`),
       {
         method: 'PATCH',
         body: JSON.stringify(body),
@@ -186,31 +249,7 @@ export const apiClient = {
     return res.data;
   },
 
-  async listItems(mode: DataSourceMode, query: ListItemsQuery): Promise<ListItemsResponse> {
-    if (mode === 'mock') {
-      let filtered = [...MOCK_ITEMS];
-      if (query.sourceId) filtered = filtered.filter((i) => i.sourceId === query.sourceId);
-      if (query.triageResult) {
-        filtered = filtered.filter((i) =>
-          query.triageResult === 'pending'
-            ? i.triageResult === null
-            : i.triageResult === query.triageResult,
-        );
-      }
-      if (query.eventId) filtered = filtered.filter((i) => i.eventId === query.eventId);
-      const limit = query.limit ?? 20;
-      const offset = query.offset ?? 0;
-      return {
-        data: filtered.slice(offset, offset + limit),
-        pagination: {
-          total: filtered.length,
-          limit,
-          offset,
-          hasMore: offset + limit < filtered.length,
-        },
-      };
-    }
-
+  async listItems(query: ListItemsQuery): Promise<ListItemsResponse> {
     const qs = buildQueryString({
       sourceId: query.sourceId,
       triageResult: query.triageResult,
@@ -218,39 +257,23 @@ export const apiClient = {
       limit: query.limit,
       offset: query.offset,
     });
-    return fetchJson<ListItemsResponse>(resolveDataUrl(mode, `/api/items${qs}`));
+    return fetchJson<ListItemsResponse>(resolveApiUrl(`/api/items${qs}`));
   },
 
-  async listApps(mode: DataSourceMode): Promise<AppDto[]> {
-    if (mode === 'mock') return MOCK_APPS;
-    const res = await fetchJson<ListAppsResponse>(resolveDataUrl(mode, '/api/apps'));
+  async listApps(): Promise<AppDto[]> {
+    const res = await fetchJson<ListAppsResponse>(resolveApiUrl('/api/apps'));
     return res.data;
   },
 
-  async getAppImpacts(
-    mode: DataSourceMode,
-    packageName: string,
-  ): Promise<GetAppImpactsResponse['data']> {
-    if (mode === 'mock') {
-      const app = MOCK_APPS.find((a) => a.packageName === packageName);
-      if (!app) throw new Error(`Không tìm thấy app ${packageName}`);
-      const impacts = MOCK_IMPACTS.filter((imp) => imp.packageName === packageName)
-        .map((imp) => {
-          const event = mockEventsState.find((e) => e.id === imp.eventId);
-          return event ? { ...imp, event } : null;
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
-      return { app, impacts };
-    }
+  async getAppImpacts(packageName: string): Promise<GetAppImpactsResponse['data']> {
     const res = await fetchJson<GetAppImpactsResponse>(
-      resolveDataUrl(mode, `/api/apps/${encodeURIComponent(packageName)}/impacts`),
+      resolveApiUrl(`/api/apps/${encodeURIComponent(packageName)}/impacts`),
     );
     return res.data;
   },
 
-  async getDigestPreview(mode: DataSourceMode, adminToken = DEFAULT_ADMIN_TOKEN): Promise<DigestPreview> {
-    if (mode === 'mock') return MOCK_DIGEST_PREVIEW;
-    return fetchJson<DigestPreview>('/digest/preview?fallback=1', {
+  async getDigestPreview(adminToken = DEFAULT_ADMIN_TOKEN): Promise<DigestPreview> {
+    return fetchJson<DigestPreview>(resolveLarkUrl('/digest/preview?fallback=1'), {
       method: 'POST',
       headers: {
         'X-Admin-Token': adminToken,
@@ -258,51 +281,45 @@ export const apiClient = {
     });
   },
 
-  async sendDigestToLark(
-    mode: DataSourceMode,
-    options?: { forceIncludeDigested?: boolean; adminToken?: string },
-  ): Promise<SendLarkCardResponse['data']> {
-    if (mode === 'mock') {
-      return {
-        messageId: 'om_mock_digest_001',
-        preview: MOCK_DIGEST_PREVIEW,
-      };
-    }
-    const res = await fetchJson<SendLarkCardResponse>('/api/admin/lark/send-digest', {
-      method: 'POST',
-      headers: {
-        'X-Admin-Token': options?.adminToken ?? DEFAULT_ADMIN_TOKEN,
+  async sendDigestToLark(options?: {
+    forceIncludeDigested?: boolean;
+    adminToken?: string;
+  }): Promise<SendLarkCardResponse['data']> {
+    const res = await fetchJson<SendLarkCardResponse>(
+      resolveLarkUrl('/api/admin/lark/send-digest'),
+      {
+        method: 'POST',
+        headers: {
+          'X-Admin-Token': options?.adminToken ?? DEFAULT_ADMIN_TOKEN,
+        },
+        body: JSON.stringify({
+          previewOnly: false,
+          forceIncludeDigested: options?.forceIncludeDigested ?? true,
+        }),
       },
-      body: JSON.stringify({
-        previewOnly: false,
-        forceIncludeDigested: options?.forceIncludeDigested ?? true,
-      }),
-    });
+    );
     return res.data;
   },
 
-  async sendAlertToLark(
-    mode: DataSourceMode,
-    options?: { eventId?: string; force?: boolean; adminToken?: string },
-  ): Promise<SendLarkCardResponse['data']> {
-    if (mode === 'mock') {
-      return {
-        messageId: 'om_mock_alert_001',
-        eventId: options?.eventId ?? MOCK_EVENTS[0]?.id,
-        skippedDuplicate: false,
-      };
-    }
-    const res = await fetchJson<SendLarkCardResponse>('/api/admin/lark/send-alert', {
-      method: 'POST',
-      headers: {
-        'X-Admin-Token': options?.adminToken ?? DEFAULT_ADMIN_TOKEN,
+  async sendAlertToLark(options?: {
+    eventId?: string;
+    force?: boolean;
+    adminToken?: string;
+  }): Promise<SendLarkCardResponse['data']> {
+    const res = await fetchJson<SendLarkCardResponse>(
+      resolveLarkUrl('/api/admin/lark/send-alert'),
+      {
+        method: 'POST',
+        headers: {
+          'X-Admin-Token': options?.adminToken ?? DEFAULT_ADMIN_TOKEN,
+        },
+        body: JSON.stringify({
+          eventId: options?.eventId,
+          force: options?.force ?? true,
+          sourceApiBaseUrl: API_BASE_URL,
+        }),
       },
-      body: JSON.stringify({
-        eventId: options?.eventId,
-        force: options?.force ?? true,
-        sourceApiBaseUrl: mode === 'staging' ? STAGING_API_BASE : undefined,
-      }),
-    });
+    );
     return res.data;
   },
 };

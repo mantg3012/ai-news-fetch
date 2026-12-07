@@ -18,7 +18,7 @@ import {
   type ListItemsQuery,
   type PaginationMeta,
   type SourceHealthDto,
-} from '../api/schemas';
+} from '../contracts';
 import {
   getSourcesConfig,
   sourceKindSchema,
@@ -741,8 +741,7 @@ export class AlertRepository {
     const detail = await this.getEventDetail(targetId);
     if (!detail) return null;
 
-    const evidenceQuote =
-      detail.items.find((item) => item.evidenceQuote)?.evidenceQuote ?? null;
+    const evidenceQuote = detail.items.find((item) => item.evidenceQuote)?.evidenceQuote ?? null;
 
     return {
       id: detail.id,

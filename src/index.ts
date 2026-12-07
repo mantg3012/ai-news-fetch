@@ -1,40 +1,17 @@
+import { logJson } from './api/http';
+import { handleLarkRequest } from './api/larkRouter';
 import { handleApiRequest } from './api/router';
 import type { Env } from './env';
 import { sendDailyDigest } from './outputs/lark/digest';
 
-interface LogEntry {
-  level: 'info' | 'warn' | 'error';
-  sourceId: string | null;
-  step: string;
-  msg: string;
-}
-
-function logJson(entry: LogEntry): void {
-  const line = JSON.stringify(entry);
-  if (entry.level === 'error') {
-    console.error(line);
-  } else if (entry.level === 'warn') {
-    console.warn(line);
-  } else {
-    console.info(line);
-  }
-}
-
 const worker: ExportedHandler<Env> = {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
+    const larkResponse = await handleLarkRequest(request, env);
+    if (larkResponse) {
+      return larkResponse;
+    }
 
-    logJson({
-      level: 'info',
-      sourceId: null,
-      step: 'fetch',
-      msg: `${request.method} ${url.pathname}`,
-    });
-
-    const apiResponse = await handleApiRequest(request, env);
-    if (apiResponse) return apiResponse;
-
-    return Response.json({ error: 'Not found' }, { status: 404 });
+    return handleApiRequest(request, env);
   },
 
   async scheduled(
@@ -49,9 +26,12 @@ const worker: ExportedHandler<Env> = {
       msg: `Cron triggered: ${controller.cron}`,
     });
 
-    if (controller.cron === '0 2 * * 1-5') {
+    if (controller.cron === '0 2 * * 1-5' && env.LARK_CHAT_ID_DIGEST) {
       await sendDailyDigest(env);
     }
+
+    // TODO(IMPLEMENTATION_BRIEF.md Section 4 & Section 7; progress-be-classify.md Stage 3):
+    // Dispatch collectors and periodic AI classification batch on schedule.
   },
 
   async queue(batch: MessageBatch<unknown>, _env: Env, _ctx: ExecutionContext): Promise<void> {

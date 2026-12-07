@@ -98,7 +98,7 @@ function buildDigestCard(
       const platformTitle = PLATFORM_LABELS[platform] ?? platform.toUpperCase();
       const lines: string[] = [`**${platformTitle}**`];
       for (const item of platformItems) {
-        const updateTag = item.isUpdate ? '`[Cập nhật]` ' : '';
+        const updateTag = item.isUpdate ? '**[Cập nhật]** ' : '';
         lines.push(`• ${updateTag}[${escapeLarkText(truncateTitle(item.title))}](${item.url})`);
       }
       elements.push({
@@ -193,6 +193,7 @@ export async function buildDailyDigest(
     buildLarkWebAppUrl({
       larkAppId: env.LARK_APP_ID,
       webAppUrl: env.WEB_APP_URL,
+      mode: env.LARK_WEB_APP_MODE,
     }) ?? undefined,
   );
 

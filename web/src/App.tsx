@@ -1,15 +1,5 @@
 import gsap from 'gsap';
-import {
-  Activity,
-  AppWindow,
-  Bot,
-  Database,
-  FileText,
-  Moon,
-  Radar,
-  ShieldAlert,
-  Sun,
-} from 'lucide-react';
+import { Activity, AppWindow, Bot, FileText, Moon, Radar, ShieldAlert, Sun } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EventDetailDrawer } from './components/EventDetailDrawer';
 import { ToastRegion, type ToastMessage } from './components/StateViews';
@@ -19,7 +9,7 @@ import { EventsView } from './pages/EventsView';
 import { HealthView } from './pages/HealthView';
 import { ItemsView } from './pages/ItemsView';
 import { LarkPreviewView } from './pages/LarkPreviewView';
-import { apiClient, isLarkWebView, type DataSourceMode } from './services/apiClient';
+import { apiClient, isLarkWebView } from './services/apiClient';
 import type {
   AppDto,
   EventDetailDto,
@@ -32,18 +22,17 @@ import type {
 
 type NavTab = 'events' | 'apps' | 'items' | 'health' | 'lark';
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; shortLabel: string; icon: typeof ShieldAlert }> = [
+const NAV_ITEMS: Array<{
+  id: NavTab;
+  label: string;
+  shortLabel: string;
+  icon: typeof ShieldAlert;
+}> = [
   { id: 'events', label: 'Sự kiện', shortLabel: 'Sự kiện', icon: ShieldAlert },
   { id: 'apps', label: 'Ứng dụng', shortLabel: 'Apps', icon: AppWindow },
   { id: 'items', label: 'Tin gốc', shortLabel: 'Tin gốc', icon: FileText },
   { id: 'health', label: 'Nguồn crawl', shortLabel: 'Nguồn', icon: Activity },
   { id: 'lark', label: 'Lark Bot', shortLabel: 'Lark Bot', icon: Bot },
-];
-
-const DATA_MODES: Array<{ id: DataSourceMode; label: string }> = [
-  { id: 'staging', label: 'Staging' },
-  { id: 'local', label: 'Local' },
-  { id: 'mock', label: 'Mock' },
 ];
 
 function readInitialEventId(): string | null {
@@ -53,7 +42,6 @@ function readInitialEventId(): string | null {
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('events');
-  const [mode, setMode] = useState<DataSourceMode>('staging');
   const [inLark] = useState<boolean>(() => isLarkWebView());
   const { theme, toggleTheme } = useTheme();
 
@@ -139,7 +127,7 @@ export function App() {
     setEventsLoading(true);
     setEventsError(null);
     apiClient
-      .listEvents(mode, query)
+      .listEvents(query)
       .then((res) => {
         if (!cancelled) {
           setEvents(res.data);
@@ -157,14 +145,14 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [mode, query, eventsReloadTick]);
+  }, [query, eventsReloadTick]);
 
   useEffect(() => {
     let cancelled = false;
     setAppsLoading(true);
     setAppsError(null);
     apiClient
-      .listApps(mode)
+      .listApps()
       .then((res) => {
         if (!cancelled) setApps(res);
       })
@@ -179,14 +167,14 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [mode, appsReloadTick]);
+  }, [appsReloadTick]);
 
   useEffect(() => {
     let cancelled = false;
     setHealthLoading(true);
     setHealthError(null);
     apiClient
-      .getHealth(mode)
+      .getHealth()
       .then((res) => {
         if (!cancelled) setHealth(res);
       })
@@ -201,23 +189,20 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [mode, healthReloadTick]);
+  }, [healthReloadTick]);
 
-  const loadEventDetail = useCallback(
-    async (eventId: string) => {
-      setDetailLoading(true);
-      setDetailError(null);
-      try {
-        const detail = await apiClient.getEventDetail(mode, eventId);
-        setEventDetail(detail);
-      } catch (err) {
-        setDetailError(err instanceof Error ? err.message : 'Lỗi tải chi tiết sự kiện');
-      } finally {
-        setDetailLoading(false);
-      }
-    },
-    [mode],
-  );
+  const loadEventDetail = useCallback(async (eventId: string) => {
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      const detail = await apiClient.getEventDetail(eventId);
+      setEventDetail(detail);
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : 'Lỗi tải chi tiết sự kiện');
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!selectedEventId) {
@@ -246,7 +231,7 @@ export function App() {
       if (!selectedEventId) return;
       setIsMutatingEvent(true);
       try {
-        const updated = await apiClient.patchEvent(mode, selectedEventId, patch);
+        const updated = await apiClient.patchEvent(selectedEventId, patch);
         setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
         setEventDetail((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
         pushToast('success', 'Đã cập nhật trạng thái sự kiện.');
@@ -256,12 +241,8 @@ export function App() {
         setIsMutatingEvent(false);
       }
     },
-    [mode, selectedEventId, pushToast],
+    [selectedEventId, pushToast],
   );
-
-  const cycleModeMobile = () => {
-    setMode((prev) => (prev === 'staging' ? 'local' : prev === 'local' ? 'mock' : 'staging'));
-  };
 
   return (
     <div className="min-h-[100dvh] w-full bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
@@ -310,7 +291,9 @@ export function App() {
                         className="btn-interactive flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium"
                         style={{
                           backgroundColor: active ? 'var(--color-accent-soft)' : 'transparent',
-                          color: active ? 'var(--color-accent-text)' : 'var(--color-text-secondary)',
+                          color: active
+                            ? 'var(--color-accent-text)'
+                            : 'var(--color-text-secondary)',
                         }}
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -327,7 +310,9 @@ export function App() {
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+              aria-label={
+                theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
+              }
               className="btn-interactive flex w-full items-center justify-between rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] px-3 py-2.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)]"
             >
               <span className="flex items-center gap-2">
@@ -342,34 +327,6 @@ export function App() {
                 {theme === 'dark' ? 'Dark' : 'Light'}
               </span>
             </button>
-
-            <div className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-canvas)] p-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-secondary)]">
-                <Database className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
-                <span>Nguồn dữ liệu API</span>
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-1">
-                {DATA_MODES.map((item) => {
-                  const selected = mode === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setMode(item.id)}
-                      className="btn-interactive rounded-md px-1.5 py-1.5 text-[11px] font-medium"
-                      style={{
-                        backgroundColor: selected
-                          ? 'var(--color-accent-solid)'
-                          : 'var(--color-bg-surface)',
-                        color: selected ? '#ffffff' : 'var(--color-text-secondary)',
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         </aside>
 
@@ -379,15 +336,15 @@ export function App() {
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--color-accent-solid)] text-white">
               <Radar className="h-4 w-4" aria-hidden="true" />
             </div>
-            <span className="text-sm font-bold text-[var(--color-text-primary)]">
-              Policy Radar
-            </span>
+            <span className="text-sm font-bold text-[var(--color-text-primary)]">Policy Radar</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+              aria-label={
+                theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
+              }
               className="btn-interactive inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]"
             >
               {theme === 'dark' ? (
@@ -395,13 +352,6 @@ export function App() {
               ) : (
                 <Moon className="h-4 w-4" aria-hidden="true" />
               )}
-            </button>
-            <button
-              type="button"
-              onClick={cycleModeMobile}
-              className="btn-interactive rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text-primary)]"
-            >
-              {mode === 'staging' ? 'API: Staging' : mode === 'local' ? 'API: Local' : 'API: Mock'}
             </button>
           </div>
         </header>
@@ -425,7 +375,6 @@ export function App() {
 
           {activeTab === 'apps' && (
             <AppsView
-              mode={mode}
               apps={apps}
               isLoadingApps={appsLoading}
               appsError={appsError}
@@ -435,11 +384,7 @@ export function App() {
           )}
 
           {activeTab === 'items' && (
-            <ItemsView
-              mode={mode}
-              sources={health?.sources ?? []}
-              onOpenEvent={handleOpenEvent}
-            />
+            <ItemsView sources={health?.sources ?? []} onOpenEvent={handleOpenEvent} />
           )}
 
           {activeTab === 'health' && (
@@ -451,9 +396,7 @@ export function App() {
             />
           )}
 
-          {activeTab === 'lark' && (
-            <LarkPreviewView mode={mode} events={events} onNotify={pushToast} />
-          )}
+          {activeTab === 'lark' && <LarkPreviewView events={events} onNotify={pushToast} />}
         </main>
       </div>
 

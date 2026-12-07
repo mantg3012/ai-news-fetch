@@ -1,16 +1,14 @@
-import { BellRing, CheckCircle2, ExternalLink, RefreshCw, Send } from 'lucide-react';
+import { AlertCircle, BellRing, CheckCircle2, ExternalLink, RefreshCw, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorState, ListSkeleton } from '../components/StateViews';
 import { useStagedEntrance } from '../hooks/useGsapAnimations';
-import { apiClient, type DataSourceMode } from '../services/apiClient';
+import { apiClient, formatApiError, type FormattedApiError } from '../services/apiClient';
 import type { DigestPreview, EventSummaryDto } from '../types/api';
 
 export function LarkPreviewView({
-  mode,
   events,
   onNotify,
 }: {
-  mode: DataSourceMode;
   events: EventSummaryDto[];
   onNotify: (kind: 'success' | 'error', text: string) => void;
 }) {
@@ -19,11 +17,12 @@ export function LarkPreviewView({
 
   const [preview, setPreview] = useState<DigestPreview | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<FormattedApiError | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string>('');
   const [isSendingDigest, setIsSendingDigest] = useState(false);
   const [isSendingAlert, setIsSendingAlert] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<FormattedApiError | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
@@ -35,15 +34,15 @@ export function LarkPreviewView({
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
-    setError(null);
+    setPreviewError(null);
     apiClient
-      .getDigestPreview(mode)
+      .getDigestPreview()
       .then((res) => {
         if (!cancelled) setPreview(res);
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Không tải được digest preview');
+          setPreviewError(formatApiError(err, 'Không tải được digest preview'));
         }
       })
       .finally(() => {
@@ -52,18 +51,21 @@ export function LarkPreviewView({
     return () => {
       cancelled = true;
     };
-  }, [mode, reloadTick]);
+  }, [reloadTick]);
 
   const handleSendDigest = async () => {
     setIsSendingDigest(true);
+    setActionError(null);
+    setLastResult(null);
     try {
-      const res = await apiClient.sendDigestToLark(mode, { forceIncludeDigested: true });
-      const msg = `Đã gửi Daily Digest Card lên Lark (messageId: ${res.messageId ?? 'mock'})`;
+      const res = await apiClient.sendDigestToLark({ forceIncludeDigested: true });
+      const msg = `Đã gửi Daily Digest Card lên Lark (messageId: ${res.messageId ?? 'N/A'})`;
       setLastResult(msg);
       onNotify('success', msg);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gửi Daily Digest thất bại';
-      onNotify('error', msg);
+      const formatted = formatApiError(err, 'Gửi Daily Digest thất bại');
+      setActionError(formatted);
+      onNotify('error', formatted.message);
     } finally {
       setIsSendingDigest(false);
     }
@@ -71,17 +73,20 @@ export function LarkPreviewView({
 
   const handleSendAlert = async () => {
     setIsSendingAlert(true);
+    setActionError(null);
+    setLastResult(null);
     try {
-      const res = await apiClient.sendAlertToLark(mode, {
+      const res = await apiClient.sendAlertToLark({
         eventId: selectedEventId || undefined,
         force: true,
       });
-      const msg = `Đã gửi Alert Card (${res.eventId ?? 'top'}) lên Lark (messageId: ${res.messageId ?? 'mock'})`;
+      const msg = `Đã gửi Alert Card (${res.eventId ?? 'top'}) lên Lark (messageId: ${res.messageId ?? 'N/A'})`;
       setLastResult(msg);
       onNotify('success', msg);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gửi Alert Card thất bại';
-      onNotify('error', msg);
+      const formatted = formatApiError(err, 'Gửi Alert Card thất bại');
+      setActionError(formatted);
+      onNotify('error', formatted.message);
     } finally {
       setIsSendingAlert(false);
     }
@@ -89,7 +94,10 @@ export function LarkPreviewView({
 
   return (
     <div ref={viewRef} className="space-y-5">
-      <header data-gsap-enter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <header
+        data-gsap-enter
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+      >
         <div>
           <h1 className="text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">
             Lark Bot · Xem trước &amp; Gửi thử Card
@@ -126,7 +134,9 @@ export function LarkPreviewView({
               className="btn-interactive mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-accent-solid)] px-4 py-2.5 text-sm font-medium text-[var(--color-text-inverse)] hover:bg-[var(--color-accent-hover)] disabled:opacity-50"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
-              <span>{isSendingDigest ? 'Đang gửi lên Lark...' : 'Gửi Digest Card vào nhóm Lark'}</span>
+              <span>
+                {isSendingDigest ? 'Đang gửi lên Lark...' : 'Gửi Digest Card vào nhóm Lark'}
+              </span>
             </button>
           </div>
 
@@ -135,10 +145,14 @@ export function LarkPreviewView({
               2. Gửi Immediate Alert Card (M1)
             </h2>
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              Gửi thẻ cảnh báo kèm mức độ, app bị ảnh hưởng và các nút callback (Đã xem / Tạo task / Không liên quan).
+              Gửi thẻ cảnh báo kèm mức độ, app bị ảnh hưởng và các nút callback (Đã xem / Tạo task /
+              Không liên quan).
             </p>
             <div className="mt-3">
-              <label htmlFor="lark-alert-event" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+              <label
+                htmlFor="lark-alert-event"
+                className="block text-xs font-medium text-[var(--color-text-secondary)]"
+              >
                 Chọn sự kiện gửi thử
               </label>
               <select
@@ -163,7 +177,9 @@ export function LarkPreviewView({
               className="btn-interactive mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 py-2.5 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-50"
             >
               <BellRing className="h-4 w-4 text-[var(--color-high-text)]" aria-hidden="true" />
-              <span>{isSendingAlert ? 'Đang gửi cảnh báo...' : 'Gửi Alert Card vào nhóm Lark'}</span>
+              <span>
+                {isSendingAlert ? 'Đang gửi cảnh báo...' : 'Gửi Alert Card vào nhóm Lark'}
+              </span>
             </button>
           </div>
 
@@ -176,19 +192,51 @@ export function LarkPreviewView({
               <span className="break-all font-medium">{lastResult}</span>
             </div>
           )}
+
+          {actionError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[var(--color-critical-border)] bg-[var(--color-critical-bg)] p-3.5 text-xs"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-critical-text)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 space-y-1">
+                <p className="font-semibold text-[var(--color-critical-text)]">Gửi Card thất bại</p>
+                <p className="break-words text-[var(--color-text-primary)]">
+                  {actionError.message}
+                </p>
+                {actionError.endpoint && (
+                  <p className="font-mono-code break-all text-[11px] text-[var(--color-text-muted)]">
+                    Endpoint: {actionError.endpoint}
+                  </p>
+                )}
+                {actionError.hint && (
+                  <p className="leading-relaxed text-[var(--color-text-secondary)]">
+                    <strong>Gợi ý:</strong> {actionError.hint}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-7">
           {isLoading && <ListSkeleton rows={3} />}
-          {!isLoading && error && (
-            <ErrorState message={error} onRetry={() => setReloadTick((v) => v + 1)} />
+          {!isLoading && previewError && (
+            <ErrorState
+              title="Không tải được bản xem trước Digest"
+              message={previewError.message}
+              endpoint={previewError.endpoint}
+              hint={previewError.hint}
+              onRetry={() => setReloadTick((v) => v + 1)}
+            />
           )}
-          {!isLoading && !error && preview && (
+          {!isLoading && !previewError && preview && (
             <div className="surface-card overflow-hidden rounded-xl">
               <div className="bg-[var(--color-accent-solid)] px-4 py-3 text-white">
-                <p className="text-sm font-semibold">
-                  Store Policy Radar · {preview.dateLabel}
-                </p>
+                <p className="text-sm font-semibold">Store Policy Radar · {preview.dateLabel}</p>
                 <p className="mt-0.5 text-xs text-white/80 tabular-nums">
                   {preview.displayedItems}/{preview.totalItems} mục hiển thị
                   {preview.truncatedCount > 0 ? ` (+${preview.truncatedCount} mục khác)` : ''}
@@ -201,7 +249,10 @@ export function LarkPreviewView({
                   </p>
                 ) : (
                   Object.entries(preview.groups).map(([platform, sources]) => (
-                    <div key={platform} className="space-y-2 border-b border-[var(--color-border-subtle)] pb-3 last:border-b-0 last:pb-0">
+                    <div
+                      key={platform}
+                      className="space-y-2 border-b border-[var(--color-border-subtle)] pb-3 last:border-b-0 last:pb-0"
+                    >
                       <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--color-text-muted)]">
                         {platform}
                       </h3>
@@ -223,7 +274,10 @@ export function LarkPreviewView({
                                     {item.isUpdate ? '[Cập nhật] ' : ''}
                                     {item.title}
                                   </span>
-                                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                                  <ExternalLink
+                                    className="mt-0.5 h-3 w-3 shrink-0"
+                                    aria-hidden="true"
+                                  />
                                 </a>
                                 {item.keywordHits.length > 0 && (
                                   <span className="ml-2 text-[11px] text-[var(--color-text-muted)]">

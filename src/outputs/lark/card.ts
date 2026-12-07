@@ -2,12 +2,15 @@ import type { ExtractedPolicy } from '../../pipeline/extract';
 import type { ScoreResult } from '../../pipeline/score';
 import type { LarkInteractiveCard } from './client';
 
+export type LarkWebAppMode = 'window' | 'appCenter' | 'sidebar-semi';
+
 export interface BuildAlertCardOptions {
   titleVi?: string;
   hasOfficial?: boolean;
   corroboration?: number;
   larkAppId?: string;
   webAppUrl?: string;
+  webAppMode?: LarkWebAppMode;
 }
 
 const EVENT_TYPE_LABELS: Record<ExtractedPolicy['type'], string> = {
@@ -39,17 +42,20 @@ function truncateText(value: string, maxLength: number): string {
 }
 
 /**
- * Build a Lark AppLink URL that opens the Web App in Lark's full tab (`mode=appCenter`),
- * falling back to `webAppUrl` when `larkAppId` is not configured.
+ * Build a Lark AppLink URL that opens the Web App (default `mode=window` to open a standalone
+ * Lark window without piling up duplicate left-sidebar tabs), falling back to `webAppUrl` when
+ * `larkAppId` is not configured.
  */
 export function buildLarkWebAppUrl(options: {
   larkAppId?: string;
   webAppUrl?: string;
   path?: string;
+  mode?: LarkWebAppMode;
 }): string | null {
   const appId = options.larkAppId?.trim();
   if (appId) {
-    const base = `https://applink.larksuite.com/client/web_app/open?appId=${encodeURIComponent(appId)}&mode=appCenter`;
+    const mode = options.mode ?? 'window';
+    const base = `https://applink.larksuite.com/client/web_app/open?appId=${encodeURIComponent(appId)}&mode=${encodeURIComponent(mode)}`;
     return options.path ? `${base}&path=${encodeURIComponent(options.path)}` : base;
   }
 
@@ -163,6 +169,7 @@ export function buildAlertCard(
     larkAppId: options?.larkAppId,
     webAppUrl: options?.webAppUrl,
     path: `/?eventId=${eventId}`,
+    mode: options?.webAppMode,
   });
 
   if (webAppButtonUrl) {

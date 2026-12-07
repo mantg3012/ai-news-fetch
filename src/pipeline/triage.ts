@@ -12,7 +12,7 @@ export interface TriageResult {
  *
  * TODO(IMPLEMENTATION_BRIEF.md Section 8 - Phase 1: Triage):
  * - Immediately mark items without keyword matches as `irrelevant`.
- * - For keyword-matched items, call the small Claude model for structured `{ relevant, reason }`.
+ * - For keyword-matched items, call the fast Gemini model (`gemini-3.5-flash-lite`) for structured `{ relevant, reason }`.
  */
 export async function triageItem(
   _item: NormalizedItem,

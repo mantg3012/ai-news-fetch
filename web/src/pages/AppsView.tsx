@@ -3,19 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews';
 import { ImpactBadge, PlatformBadge, SeverityPill, StatusBadge } from '../components/StatusBadges';
 import { useStagedEntrance } from '../hooks/useGsapAnimations';
-import { apiClient, type DataSourceMode } from '../services/apiClient';
+import { apiClient } from '../services/apiClient';
 import type { AppDto, AppImpactItemDto } from '../types/api';
 import { formatHcmDate } from '../utils/format';
 
 export function AppsView({
-  mode,
   apps,
   isLoadingApps,
   appsError,
   onRetryApps,
   onOpenEvent,
 }: {
-  mode: DataSourceMode;
   apps: AppDto[];
   isLoadingApps: boolean;
   appsError: string | null;
@@ -42,7 +40,7 @@ export function AppsView({
     setIsLoadingImpacts(true);
     setImpactsError(null);
     apiClient
-      .getAppImpacts(mode, selectedPkg)
+      .getAppImpacts(selectedPkg)
       .then((res) => {
         if (!cancelled) {
           setImpacts(res.impacts);
@@ -59,7 +57,7 @@ export function AppsView({
     return () => {
       cancelled = true;
     };
-  }, [mode, selectedPkg]);
+  }, [selectedPkg]);
 
   const activeApp = apps.find((a) => a.packageName === selectedPkg) ?? null;
 
@@ -70,7 +68,8 @@ export function AppsView({
           Ứng dụng &amp; Mức ảnh hưởng
         </h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Hồ sơ kỹ thuật (`targetSdk`, quyền, SDK) của các app đang theo dõi và danh sách policy tác động.
+          Hồ sơ kỹ thuật (`targetSdk`, quyền, SDK) của các app đang theo dõi và danh sách policy tác
+          động.
         </p>
       </header>
 
@@ -136,7 +135,10 @@ export function AppsView({
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <AppWindow className="h-5 w-5 text-[var(--color-accent-text)]" aria-hidden="true" />
+                      <AppWindow
+                        className="h-5 w-5 text-[var(--color-accent-text)]"
+                        aria-hidden="true"
+                      />
                       <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
                         {activeApp.name}
                       </h2>

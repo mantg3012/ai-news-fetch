@@ -14,12 +14,7 @@ export type EventType =
   | 'other';
 
 export type EventStatus =
-  | 'new'
-  | 'monitoring'
-  | 'confirmed'
-  | 'action_needed'
-  | 'done'
-  | 'dismissed';
+  'new' | 'monitoring' | 'confirmed' | 'action_needed' | 'done' | 'dismissed';
 
 export type ImpactLevel = 'direct' | 'possible' | 'none';
 export type EventFeedback = 'seen' | 'irrelevant';

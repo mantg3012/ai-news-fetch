@@ -11,13 +11,24 @@ fallthrough = true
 [vars]
 # Can be switched to https://open.feishu.cn if using Feishu
 LARK_BASE_URL = "https://open.larksuite.com"
+# Comma-separated CORS origins allowed for Frontend API calls
+ALLOWED_ORIGINS = "http://localhost:3000,http://localhost:5173"
+# Google Gemini models (locked in by PM): fast/low-cost triage + balanced structured extraction
+GEMINI_TRIAGE_MODEL = "gemini-3.5-flash-lite"
+GEMINI_EXTRACT_MODEL = "gemini-4-hydrogen"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
 
 # D1 database (Phase 0+): create via `npx wrangler d1 create store-policy-radar-db`
 # and replace database_id below before deploying to Cloudflare.
 [[d1_databases]]
 binding = "DB"
 database_name = "store-policy-radar-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "de2b6302-7d51-4112-b449-c0d04df92a5c"
 migrations_dir = "src/db/migrations"
 
 # Keep cron trigger count small; the scheduled() dispatcher selects sources matching each tick.
@@ -27,6 +38,26 @@ crons = [
   "0 */12 * * *",
   "0 2 * * 1-5"
 ]
+
+# Staging environment for Frontend + Crawler integration testing (seeded sample data, no auto-crons)
+[env.staging]
+name = "store-policy-radar-staging"
+
+[env.staging.vars]
+LARK_BASE_URL = "https://open.larksuite.com"
+# Open CORS on staging only so Frontend dev ports and preview URLs work without friction
+ALLOWED_ORIGINS = "*"
+GEMINI_TRIAGE_MODEL = "gemini-3.5-flash-lite"
+GEMINI_EXTRACT_MODEL = "gemini-4-hydrogen"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "store-policy-radar-db-staging"
+database_id = "dfff55f5-b5d5-440c-a71d-52761af1c71c"
+migrations_dir = "src/db/migrations"
+
+[env.staging.triggers]
+crons = []
 
 # Phase 1+ bindings (uncomment and configure when entering Phase 1):
 # [[queues.producers]]

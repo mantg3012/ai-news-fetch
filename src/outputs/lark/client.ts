@@ -69,11 +69,7 @@ async function sleepMs(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchWithRetry(
-  url: string,
-  init: RequestInit,
-  maxRetries = 2,
-): Promise<Response> {
+async function fetchWithRetry(url: string, init: RequestInit, maxRetries = 2): Promise<Response> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     try {
@@ -111,16 +107,19 @@ export class LarkClient {
       return cached.token;
     }
 
-    const response = await fetchWithRetry(`${baseUrl}/open-apis/auth/v3/tenant_access_token/internal`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
+    const response = await fetchWithRetry(
+      `${baseUrl}/open-apis/auth/v3/tenant_access_token/internal`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+        },
+        body: JSON.stringify({
+          app_id: appId,
+          app_secret: appSecret,
+        }),
       },
-      body: JSON.stringify({
-        app_id: appId,
-        app_secret: appSecret,
-      }),
-    });
+    );
 
     if (!response.ok) {
       throw new Error(`Lark auth HTTP ${response.status}`);
@@ -203,8 +202,11 @@ export class LarkClient {
     }
 
     return (payload.data?.items ?? [])
-      .filter((item): item is { chat_id: string; name?: string; description?: string; owner_id?: string } =>
-        Boolean(item.chat_id),
+      .filter(
+        (
+          item,
+        ): item is { chat_id: string; name?: string; description?: string; owner_id?: string } =>
+          Boolean(item.chat_id),
       )
       .map((item) => ({
         chatId: item.chat_id,

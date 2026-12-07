@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "deploy:staging": "wrangler deploy --env staging",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -13,7 +14,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrate:local": "wrangler d1 migrations apply store-policy-radar-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply store-policy-radar-db --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply store-policy-radar-db --remote",
+    "db:migrate:staging": "wrangler d1 migrations apply store-policy-radar-db-staging --env staging --remote",
+    "db:seed:local": "wrangler d1 execute store-policy-radar-db --local --file=src/db/seed/dev_seed.sql",
+    "db:seed:staging": "wrangler d1 execute store-policy-radar-db-staging --env staging --remote --file=src/db/seed/dev_seed.sql"
   },
   "dependencies": {
     "yaml": "^2.9.1",

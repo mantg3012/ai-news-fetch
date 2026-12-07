@@ -9,12 +9,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useRef } from 'react';
-import {
-  PlatformBadge,
-  SeverityPill,
-  StatusBadge,
-  TrustBadge,
-} from '../components/StatusBadges';
+import { PlatformBadge, SeverityPill, StatusBadge, TrustBadge } from '../components/StatusBadges';
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews';
 import { useAnimatedCounter, useStagedEntrance } from '../hooks/useGsapAnimations';
 import type {
@@ -103,28 +98,34 @@ export function EventsView({
   const actionNeededCount = events.filter(
     (e) => e.status === 'action_needed' || e.status === 'confirmed' || e.status === 'new',
   ).length;
-  const officialDeadlineCount = events.filter((e) => e.hasOfficial && e.effectiveDate !== null).length;
+  const officialDeadlineCount = events.filter(
+    (e) => e.hasOfficial && e.effectiveDate !== null,
+  ).length;
   const directAppsSum = events.reduce((acc, e) => acc + e.directImpactCount, 0);
   const trendingCount = events.filter((e) => e.corroboration >= 2).length;
 
   const hasActiveFilters = Boolean(
     query.q ||
-      query.platform ||
-      query.status ||
-      query.type ||
-      query.minSeverity !== undefined ||
-      query.packageName,
+    query.platform ||
+    query.status ||
+    query.type ||
+    query.minSeverity !== undefined ||
+    query.packageName,
   );
 
   return (
     <div ref={viewRef} className="space-y-5">
-      <header data-gsap-enter className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <header
+        data-gsap-enter
+        className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"
+      >
         <div>
           <h1 className="text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">
             Radar chính sách Store
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Theo dõi thay đổi Google Play &amp; App Store, đánh giá mức ảnh hưởng theo từng ứng dụng.
+            Theo dõi thay đổi Google Play &amp; App Store, đánh giá mức ảnh hưởng theo từng ứng
+            dụng.
           </p>
         </div>
         <span className="text-xs font-medium text-[var(--color-text-muted)] tabular-nums">
@@ -163,14 +164,13 @@ export function EventsView({
         />
       </section>
 
-      <section
-        data-gsap-enter
-        aria-label="Bộ lọc sự kiện"
-        className="surface-card rounded-xl p-4"
-      >
+      <section data-gsap-enter aria-label="Bộ lọc sự kiện" className="surface-card rounded-xl p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
           <div className="sm:col-span-2">
-            <label htmlFor="events-search" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="events-search"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Tìm kiếm tiêu đề / tóm tắt
             </label>
             <div className="relative mt-1">
@@ -190,7 +190,10 @@ export function EventsView({
           </div>
 
           <div>
-            <label htmlFor="events-platform" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="events-platform"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Nền tảng
             </label>
             <select
@@ -212,7 +215,10 @@ export function EventsView({
           </div>
 
           <div>
-            <label htmlFor="events-status" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="events-status"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Trạng thái
             </label>
             <select
@@ -236,7 +242,10 @@ export function EventsView({
           </div>
 
           <div>
-            <label htmlFor="events-type" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="events-type"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Loại sự kiện
             </label>
             <select
@@ -260,7 +269,10 @@ export function EventsView({
           </div>
 
           <div>
-            <label htmlFor="events-app" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="events-app"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Ứng dụng bị ảnh hưởng
             </label>
             <select
@@ -281,7 +293,10 @@ export function EventsView({
           </div>
 
           <div>
-            <label htmlFor="events-severity" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+            <label
+              htmlFor="events-severity"
+              className="block text-xs font-medium text-[var(--color-text-secondary)]"
+            >
               Mức độ tối thiểu
             </label>
             <select
@@ -304,15 +319,16 @@ export function EventsView({
 
           <div className="flex items-end gap-2">
             <div className="flex-1">
-              <label htmlFor="events-sort" className="block text-xs font-medium text-[var(--color-text-secondary)]">
+              <label
+                htmlFor="events-sort"
+                className="block text-xs font-medium text-[var(--color-text-secondary)]"
+              >
                 Sắp xếp
               </label>
               <select
                 id="events-sort"
                 value={query.sort ?? 'last_seen'}
-                onChange={(e) =>
-                  onQueryChange({ sort: e.target.value as EventSort, offset: 0 })
-                }
+                onChange={(e) => onQueryChange({ sort: e.target.value as EventSort, offset: 0 })}
                 className="mt-1 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-base text-[var(--color-text-primary)] sm:text-sm"
               >
                 <option value="last_seen">Mới cập nhật</option>
@@ -391,7 +407,10 @@ export function EventsView({
                       <div className="flex flex-wrap items-center gap-4 text-[var(--color-text-muted)]">
                         {evt.hasOfficial && evt.effectiveDate ? (
                           <span className="inline-flex items-center gap-1 font-medium text-[var(--color-text-primary)] tabular-nums">
-                            <CalendarClock className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
+                            <CalendarClock
+                              className="h-3.5 w-3.5 text-[var(--color-accent-text)]"
+                              aria-hidden="true"
+                            />
                             <span>
                               Hạn: {formatHcmDate(evt.effectiveDate)}
                               {relativeDue ? ` (${relativeDue})` : ''}
