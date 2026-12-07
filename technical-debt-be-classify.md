@@ -1,6 +1,6 @@
 # Technical Debt & Trade-offs — Backend Classify & API Layer
 
-Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuật tiềm ẩn** và **nợ kỹ thuật cần kiểm soát** trước và trong khi implement tầng AI Classify + API trên nhánh `feature/add-ai-classify`.
+Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuật tiềm ẩn** và **nợ kỹ thuật cần kiểm soát** trước và trong khi implement tầng AI Classify + API (nhánh hiện tại: `feature/gemini-ai-pipeline`).
 
 ---
 
@@ -8,10 +8,10 @@ Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuậ
 
 - **Trade-off**: Giai đoạn đầu không dùng Cloudflare Queues để giữ hạ tầng đơn giản và không phụ thuộc việc bạn Crawler đẩy message vào queue. Thay vào đó, tầng classify đọc batch `items WHERE triage_result IS NULL` qua `scheduled()` hoặc `POST /api/admin/classify`.
 - **Rủi ro kỹ thuật**: Nếu cron chạy trùng lúc ai đó gọi `POST /api/admin/classify`, 2 worker invocation có thể đọc cùng một tập `items`, gọi LLM 2 lần (tốn tiền) và sinh trùng dòng trong `events`.
-- **Hướng xử lý / lưu ý trước khi code**:
-  - Cần cơ chế **idempotent** khi ghi `events` (hoặc kiểm tra lại `items.event_id IS NULL` trước khi insert, hoặc dùng claim state như `triage_result = 'processing'` kèm timeout thu hồi).
-  - Thiết kế hàm xử lý từng item tách biệt khỏi nguồn trigger để sau này gắn vào `queue()` không phải viết lại logic.
-- **Mức ưu tiên**: Cao (xử lý ngay ở Chặng 1–3).
+- **Hướng xử lý / lưu ý đã áp dụng ở Chặng 3**:
+  - `src/pipeline/classify.ts` tạo `eventId` xác định (`resolveOrCreateEventId`) từ `item.event_id` hoặc `item.content_hash` + `ON CONFLICT(id) DO UPDATE`, tránh sinh trùng `events` nếu chạy lặp/trùng.
+  - Đã tách hàm `classifySingleItem()` độc lập khỏi nguồn trigger để Phase 2 gắn trực tiếp vào `queue()` mà không phải viết lại logic.
+- **Mức ưu tiên**: Cao (đã giảm thiểu ở Chặng 3; lên Queues ở Phase 2 để triệt tiêu hoàn toàn race LLM call kép).
 
 ---
 
@@ -24,7 +24,7 @@ Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuậ
 - **Trade-off lựa chọn**:
   - _Cách A (không đổi schema ngay)_: Dùng thêm giá trị trạng thái `triage_result = 'error'` và log lỗi ra console. Nhược điểm: khó tự động retry giới hạn số lần và khó hiển thị lý do lỗi trên UI.
   - _Cách B (khuyến nghị trước khi lên production)_: Thêm migration `0002_classify_metadata.sql` (`triage_reason TEXT`, `classify_attempts INTEGER NOT NULL DEFAULT 0`, `classify_error TEXT`, `classified_at TEXT`) — **cần báo trước cho bạn Crawler** để đồng bộ migration.
-- **Mức ưu tiên**: Cao (chốt ở Chặng 0 trước khi code repo/pipeline).
+- **Trạng thái hiện tại (Chặng 3)**: Đang chọn _Cách A_ (giữ nguyên `0001_init.sql`, chỉ đánh dấu `triage_result = 'error'` cho lỗi vĩnh viễn như JSON/Zod/HTTP 400 để chặn vòng lặp poison-pill; giữ nguyên `NULL` cho lỗi tạm thời 503/429/timeout/mạng và thiếu `GEMINI_API_KEY`, đồng thời `extract.ts` tự fallback sang `gemini-3.8-flash` khi `gemini-4-hydrogen` quá tải tạm thời). Giữ _Cách B_ (`0002_classify_metadata.sql`) chờ chốt lịch đồng bộ với BE Crawler.
 
 ---
 
@@ -35,7 +35,7 @@ Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuậ
   - Workers Free plan giới hạn **50 subrequests/invocation** (Paid plan: 1,000), và request gọi `POST /api/admin/classify` có thể timeout ở phía client/proxy nếu chạy quá lâu.
 - **Hướng xử lý**:
   - Giới hạn cứng `batchSize` (vd. mặc định `5`, tối đa `10` item mỗi lần gọi) và trả về số item còn tồn (`remaining`) để caller biết cần chạy tiếp hay không.
-  - Cắt ngắn `body` trước khi gửi LLM theo budget ký tự (vd. 8,000–12,000 chars), ưu tiên giữ `title` + `diff_before` + phần đầu/phần thay đổi của `body` (đặc biệt với trang dài như Apple App Review Guidelines).
+  - Đã implement ở Chặng 2 (`src/llm/prompts/budget.ts`): cắt ngắn `body` theo budget ký tự (`TRIAGE_BODY_MAX_CHARS = 4,000`, `EXTRACT_BODY_MAX_CHARS = 10,000`, `EXTRACT_DIFF_BEFORE_MAX_CHARS = 3,000`), giữ 75% đầu + 25% cuối không làm biến dạng ký tự gốc để bảo toàn khớp `evidence_quote`, ưu tiên giữ `title` + `diff_before`. Ngoài ra `src/llm/client.ts` hỗ trợ `thinkingLevel` (`low` cho `gemini-4-hydrogen`, mặc định `minimal` cho `gemini-3.5-flash-lite`) nhằm giảm độ trễ và lượng token trong Workers.
 - **Mức ưu tiên**: Cao (thiết kế ngay từ Chặng 2–3).
 
 ---
@@ -47,7 +47,7 @@ Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuậ
   - Ép `effective_date = null` bằng code TypeScript mọi lúc `source.trust !== 'official'` (nguyên tắc #1 trong brief).
   - Trước khi check `evidence_quote` có nằm trong `body`, chuẩn hoá cả hai chuỗi (Unicode NFC, gom nhiều whitespace thành 1 space, chuẩn hoá dấu ngoặc kép/đơn cong thành thẳng, so sánh case-insensitive).
   - Nếu vẫn không khớp: hạ `confidence` (vd. `Math.min(confidence, 0.4)`) và không đẩy thẳng sang `status = 'action_needed'`.
-- **Mức ưu tiên**: Cao (Chặng 3).
+- **Trạng thái hiện tại (Chặng 3)**: Đã implement toàn bộ guardrail bằng code deterministic trong `src/pipeline/extract.ts` (`effective_date = null` khi `trust !== 'official'`, `verifyEvidenceQuote()` + hạ `confidence <= 0.4`) và `src/pipeline/score.ts` (`deriveInitialEventStatus()` không bao giờ đẩy item `confidence < 0.6` sang `action_needed`).
 
 ---
 
@@ -105,6 +105,7 @@ Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuậ
 
 - **`@cloudflare/vitest-pool-workers@0.23.0` đã deprecated**: Cloudflare đổi tên sang `@cloudflare/vitest-plugin` và gói cũ đang giữ `vitest` ở `^4.1.0`. Cần lên lịch chạy codemod `npx @cloudflare/codemods vitest:pool-workers-to-vitest-plugin` để tránh kẹt version Vitest về sau.
 - **Đã tách môi trường `[env.staging]` trong `wrangler.toml`**: Production dùng `store-policy-radar-db` (`de2b6302-7d51-4112-b449-c0d04df92a5c`), Staging dùng `store-policy-radar-db-staging` (`dfff55f5-b5d5-440c-a71d-52761af1c71c`, tắt auto-cron `crons = []`). Lưu ý nạp thêm secrets `--env staging` (`GEMINI_API_KEY`, `ADMIN_TOKEN`) trước khi test Chặng 2–3 trên staging.
+- **Gemini client không thêm runtime dependency**: `src/llm/client.ts` gọi trực tiếp Google Gemini Interactions API `v1` (`POST https://generativelanguage.googleapis.com/v1/interactions`, `store: false`, header `x-goog-api-key`) qua Web-standard `fetch` và tự sinh JSON Schema từ Zod v4 (`z.toJSONSchema`), giữ bundle Workers gọn nhẹ và test offline 100% với mock `fetch`.
 - **Quy ước strict TypeScript (`no-explicit-any`)**: Toàn bộ response từ LLM và request body từ FE phải đi qua `unknown` → `zod.safeParse`/`parse`, không cast `as` bỏ qua validation.
 
 ---

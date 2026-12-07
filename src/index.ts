@@ -1,6 +1,8 @@
 import { logJson } from './api/http';
 import { handleApiRequest } from './api/router';
+import { DEFAULT_CLASSIFY_BATCH_SIZE } from './contracts';
 import type { Env } from './env';
+import { classifyPendingItems } from './pipeline/classify';
 
 const worker: ExportedHandler<Env> = {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
@@ -9,7 +11,7 @@ const worker: ExportedHandler<Env> = {
 
   async scheduled(
     controller: ScheduledController,
-    _env: Env,
+    env: Env,
     _ctx: ExecutionContext,
   ): Promise<void> {
     logJson({
@@ -19,8 +21,30 @@ const worker: ExportedHandler<Env> = {
       msg: `Cron triggered: ${controller.cron}`,
     });
 
-    // TODO(IMPLEMENTATION_BRIEF.md Section 4 & Section 7; progress-be-classify.md Stage 3):
-    // Dispatch collectors and periodic AI classification batch on schedule.
+    // TODO(Stream A - Crawler, IMPLEMENTATION_BRIEF.md Section 4 & Section 7):
+    // Dispatch collectors and daily digest matching `controller.cron` here.
+
+    if (!env.GEMINI_API_KEY?.trim()) {
+      logJson({
+        level: 'warn',
+        sourceId: null,
+        step: 'scheduled.classify',
+        msg: 'Skipping scheduled classification: GEMINI_API_KEY is not configured',
+      });
+      return;
+    }
+
+    try {
+      await classifyPendingItems(env, { limit: DEFAULT_CLASSIFY_BATCH_SIZE });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      logJson({
+        level: 'error',
+        sourceId: null,
+        step: 'scheduled.classify',
+        msg: `Scheduled classification failed: ${message}`,
+      });
+    }
   },
 
   async queue(batch: MessageBatch<unknown>, _env: Env, _ctx: ExecutionContext): Promise<void> {

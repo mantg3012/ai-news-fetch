@@ -1,9 +1,27 @@
+import { logJson } from '../api/http';
 import type { SourceConfig, SourcePlatform } from '../config';
 import type { EventType, ExtractedAffects } from '../contracts/api';
 import type { Env } from '../env';
+import {
+  buildExtractPrompt,
+  callStructuredLlm,
+  extractOutputSchema,
+  getExtractFallbackModel,
+  getExtractModel,
+  LlmError,
+  type ExtractOutput,
+  type GeminiThinkingLevel,
+  type StructuredLlmOptions,
+} from '../llm';
 import type { NormalizedItem } from './normalize';
 
 export type { EventType, ExtractedAffects } from '../contracts/api';
+
+/**
+ * Maximum confidence allowed when the LLM's `evidence_quote` cannot be verified
+ * against the normalized original item text (see `technical-debt-be-classify.md` Section 4).
+ */
+export const EVIDENCE_MISMATCH_CONFIDENCE_CAP = 0.4;
 
 export interface ExtractedPolicy {
   type: EventType;
@@ -12,23 +30,220 @@ export interface ExtractedPolicy {
   /** Forced to null when source trust is not `official`. */
   effective_date: string | null;
   affects: ExtractedAffects;
+  title_vi: string;
   summary_vi: string;
   evidence_quote: string;
   confidence: number;
 }
 
+export type ExtractSourceMetadata = Pick<
+  SourceConfig,
+  'id' | 'name' | 'platform' | 'trust' | 'url'
+>;
+
+export interface ExtractPolicyOptions {
+  llmOptions?: StructuredLlmOptions;
+}
+
 /**
- * Structured policy extraction using Gemini (`gemini-4-hydrogen`) + Zod validation (Phase 1).
- *
- * TODO(IMPLEMENTATION_BRIEF.md Section 8 - Phase 1: Extract):
- * - Call Google Gemini API with structured output schema and validate with Zod.
- * - Enforce `effective_date = null` for non-official sources (Section 1 principle #1).
- * - Verify `evidence_quote` is a substring of original body; downgrade confidence if not.
+ * Normalizes text for deterministic verbatim `evidence_quote` verification:
+ * - Unicode NFC normalization
+ * - Smart quotes/apostrophes -> ASCII straight quotes
+ * - Typographic dashes -> ASCII hyphen
+ * - Collapsed whitespace and case-insensitive lowercasing
+ */
+export function normalizeForQuoteMatch(text: string): string {
+  return text
+    .normalize('NFC')
+    .replace(/[\u201C\u201D\u201E\u201F\u00AB\u00BB]/g, '"')
+    .replace(/[\u2018\u2019\u201A\u201B`]/g, "'")
+    .replace(/[\u2013\u2014\u2212]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Verifies that `evidenceQuote` appears verbatim (modulo Unicode/quote/whitespace normalization)
+ * inside the source item's body (or title + body).
+ */
+export function verifyEvidenceQuote(
+  evidenceQuote: string,
+  body: string | null,
+  title: string | null,
+): boolean {
+  const normalizedQuote = normalizeForQuoteMatch(evidenceQuote);
+  if (normalizedQuote.length === 0) {
+    return false;
+  }
+
+  const normalizedBody = normalizeForQuoteMatch(body ?? '');
+  if (normalizedBody.includes(normalizedQuote)) {
+    return true;
+  }
+
+  const normalizedCombined = normalizeForQuoteMatch(`${title ?? ''} ${body ?? ''}`);
+  return normalizedCombined.includes(normalizedQuote);
+}
+
+function dedupeStrings(values: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values) {
+    const cleaned = raw.trim();
+    if (cleaned.length === 0) {
+      continue;
+    }
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
+function resolveExtractThinkingLevel(model: string): GeminiThinkingLevel {
+  // `low` keeps Gemini 4 Hydrogen latency and token spend tight inside Cloudflare Workers.
+  if (model.startsWith('gemini-3.5-flash-lite') || model.startsWith('gemini-3.1-flash-lite')) {
+    return 'minimal';
+  }
+  return 'low';
+}
+
+/**
+ * Structured policy extraction using Gemini (`gemini-4-hydrogen`) + Zod validation
+ * and mandatory deterministic guardrails:
+ * 1. Official = Truth: hard-forces `effective_date = null` whenever `source.trust !== 'official'`.
+ * 2. Verbatim evidence check: verifies `evidence_quote` against normalized original text and
+ *    caps `confidence <= 0.4` if not found.
  */
 export async function extractPolicy(
-  _item: NormalizedItem,
-  _source: SourceConfig,
-  _env: Env,
+  item: NormalizedItem,
+  source: ExtractSourceMetadata,
+  env: Env,
+  options: ExtractPolicyOptions = {},
 ): Promise<ExtractedPolicy> {
-  throw new Error('Not implemented');
+  const primaryModel = getExtractModel(env);
+  const fallbackModel = getExtractFallbackModel(env);
+  const hasDistinctFallback = fallbackModel !== null && fallbackModel !== primaryModel;
+  const prompt = buildExtractPrompt({
+    sourceId: source.id,
+    sourceName: source.name,
+    platform: source.platform,
+    trust: source.trust,
+    url: item.canonicalUrl || item.url,
+    title: item.title,
+    body: item.body,
+    diffBefore: item.diffBefore ?? null,
+    publishedAt: item.publishedAt ?? null,
+  });
+
+  let raw: ExtractOutput;
+  try {
+    const primaryLlmOptions: StructuredLlmOptions = hasDistinctFallback
+      ? {
+          ...options.llmOptions,
+          maxRetries: options.llmOptions?.maxRetries ?? 1,
+        }
+      : (options.llmOptions ?? {});
+
+    raw = await callStructuredLlm(
+      {
+        model: primaryModel,
+        systemPrompt: prompt.systemPrompt,
+        userPrompt: prompt.userPrompt,
+        schema: extractOutputSchema,
+        maxOutputTokens: 2_048,
+        thinkingLevel: resolveExtractThinkingLevel(primaryModel),
+        sourceId: source.id,
+        step: 'extract.llm',
+      },
+      env,
+      primaryLlmOptions,
+    );
+  } catch (error: unknown) {
+    const shouldFallback = hasDistinctFallback && error instanceof LlmError && error.retryable;
+    if (!shouldFallback) {
+      throw error;
+    }
+
+    logJson({
+      level: 'warn',
+      sourceId: source.id,
+      step: 'extract.fallback',
+      msg: 'Primary extract model failed with transient error; retrying with fallback model',
+      meta: {
+        primaryModel,
+        fallbackModel,
+        code: error.code,
+        status: error.status,
+      },
+    });
+
+    raw = await callStructuredLlm(
+      {
+        model: fallbackModel,
+        systemPrompt: prompt.systemPrompt,
+        userPrompt: prompt.userPrompt,
+        schema: extractOutputSchema,
+        maxOutputTokens: 2_048,
+        thinkingLevel: resolveExtractThinkingLevel(fallbackModel),
+        sourceId: source.id,
+        step: 'extract.llm.fallback',
+      },
+      env,
+      options.llmOptions,
+    );
+  }
+
+  // Guardrail #1: Official = Truth, Community = Signal.
+  const effectiveDate = source.trust === 'official' ? raw.effective_date : null;
+  if (source.trust !== 'official' && raw.effective_date !== null) {
+    logJson({
+      level: 'warn',
+      sourceId: source.id,
+      step: 'extract.guardrail',
+      msg: 'Cleared non-official effective_date from LLM output',
+      meta: {
+        trust: source.trust,
+        droppedDate: raw.effective_date,
+      },
+    });
+  }
+
+  // Guardrail #2: Verify `evidence_quote` exists in original item text.
+  const quoteVerified = verifyEvidenceQuote(raw.evidence_quote, item.body, item.title);
+  let confidence = raw.confidence;
+  if (!quoteVerified) {
+    confidence = Math.min(raw.confidence, EVIDENCE_MISMATCH_CONFIDENCE_CAP);
+    logJson({
+      level: 'warn',
+      sourceId: source.id,
+      step: 'extract.guardrail',
+      msg: 'evidence_quote did not match original item text; capped confidence',
+      meta: {
+        originalConfidence: raw.confidence,
+        cappedConfidence: confidence,
+      },
+    });
+  }
+
+  return {
+    type: raw.type,
+    platform: raw.platform,
+    regions: dedupeStrings(raw.regions),
+    effective_date: effectiveDate,
+    affects: {
+      permissions: dedupeStrings(raw.affects.permissions),
+      sdks: dedupeStrings(raw.affects.sdks),
+      target_api: raw.affects.target_api,
+      app_categories: dedupeStrings(raw.affects.app_categories),
+      account_types: dedupeStrings(raw.affects.account_types),
+    },
+    title_vi: raw.title_vi,
+    summary_vi: raw.summary_vi,
+    evidence_quote: raw.evidence_quote,
+    confidence,
+  };
 }

@@ -3,6 +3,7 @@ import {
   listEventsQuerySchema,
   listItemsQuerySchema,
   patchEventBodySchema,
+  type ClassifyBatchResponse,
   type GetAppImpactsResponse,
   type GetEventDetailResponse,
   type ListAppsResponse,
@@ -13,6 +14,7 @@ import {
 import { RadarRepository } from '../db/repo';
 import type { Env } from '../env';
 import { getHealthReport } from '../health';
+import { classifyPendingItems } from '../pipeline/classify';
 import {
   buildCorsHeaders,
   buildPaginationMeta,
@@ -211,21 +213,9 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
         return errorResponse('BAD_REQUEST', parsed.message, 400, corsHeaders, parsed.details);
       }
 
-      const pendingCount = await repo.countPendingItems();
-
-      // TODO(progress-be-classify.md Stage 2-3): Wire Gemini LLM client and classification
-      // batch orchestrator (`src/pipeline/classify.ts`) here.
-      return errorResponse(
-        'NOT_IMPLEMENTED',
-        'AI classification pipeline is not implemented yet (scheduled for Stage 2-3)',
-        501,
-        corsHeaders,
-        {
-          pendingCount,
-          requestedLimit: parsed.data.limit,
-          dryRun: parsed.data.dryRun,
-        },
-      );
+      const batchResult = await classifyPendingItems(env, parsed.data);
+      const response: ClassifyBatchResponse = { data: batchResult };
+      return jsonResponse(response, 200, corsHeaders);
     }
 
     return errorResponse('NOT_FOUND', `Route not found: ${pathname}`, 404, corsHeaders);

@@ -1,7 +1,9 @@
 import { env, exports } from 'cloudflare:workers';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { handleApiRequest } from '../src/api/router';
 import {
   apiErrorResponseSchema,
+  classifyBatchResponseSchema,
   getAppImpactsResponseSchema,
   getEventDetailResponseSchema,
   healthResponseSchema,
@@ -10,6 +12,7 @@ import {
   listItemsResponseSchema,
   patchEventResponseSchema,
 } from '../src/contracts';
+import worker from '../src/index';
 import { resetAndSeedDb } from './helpers/db';
 
 async function fetchApi(path: string, init?: RequestInit): Promise<Response> {
@@ -164,7 +167,7 @@ describe('HTTP REST API (Cloudflare Workers + D1 integration)', () => {
     expect(missingRes.status).toBe(404);
   });
 
-  it('POST /api/admin/classify enforces X-Admin-Token, validates payload, and returns 501 until Stage 2-3', async () => {
+  it('POST /api/admin/classify enforces X-Admin-Token, validates payload, and classifies pending items', async () => {
     const unauthRes = await fetchApi('/api/admin/classify', { method: 'POST' });
     expect(unauthRes.status).toBe(401);
     expect(apiErrorResponseSchema.parse(await unauthRes.json()).error.code).toBe('UNAUTHORIZED');
@@ -185,18 +188,124 @@ describe('HTTP REST API (Cloudflare Workers + D1 integration)', () => {
     });
     expect(invalidLimitRes.status).toBe(400);
 
-    const validRes = await fetchApi('/api/admin/classify', {
-      method: 'POST',
-      headers: { 'X-Admin-Token': 'test-admin-token' },
+    let callIndex = 0;
+    const geminiReplies: unknown[] = [
+      { relevant: true, reason: 'Official Play Data safety account deletion rule.' },
+      {
+        type: 'enforcement_wave',
+        platform: 'android',
+        regions: [],
+        effective_date: null,
+        affects: {
+          permissions: [],
+          sdks: [],
+          target_api: null,
+          app_categories: [],
+          account_types: [],
+        },
+        title_vi: 'Google Play kiểm tra tự động link xóa tài khoản',
+        summary_vi:
+          'Google Play sẽ tự động kiểm tra link xóa tài khoản trong biểu mẫu Data safety.',
+        evidence_quote:
+          'Google Play will begin automated verification of in-app and web account deletion links listed in the Data safety form.',
+        confidence: 0.93,
+      },
+      { relevant: false, reason: 'Informational billing sheet reminder only.' },
+    ];
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const payload = geminiReplies[callIndex] ?? geminiReplies[geminiReplies.length - 1];
+      callIndex += 1;
+      return new Response(
+        JSON.stringify({
+          id: `v1_mock_${callIndex}`,
+          status: 'completed',
+          steps: [
+            {
+              type: 'model_output',
+              content: [{ type: 'text', text: JSON.stringify(payload) }],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
     });
-    expect(validRes.status).toBe(501);
-    const payload = apiErrorResponseSchema.parse(await validRes.json());
-    expect(payload.error.code).toBe('NOT_IMPLEMENTED');
-    expect(payload.error.details).toEqual({
-      pendingCount: 2,
-      requestedLimit: 5,
-      dryRun: false,
+
+    try {
+      const validRes = await handleApiRequest(
+        new Request('http://localhost/api/admin/classify', {
+          method: 'POST',
+          headers: { 'X-Admin-Token': 'test-admin-token' },
+        }),
+        env,
+      );
+      expect(validRes.status).toBe(200);
+      const payload = classifyBatchResponseSchema.parse(await validRes.json());
+      expect(payload.data.processed).toBe(2);
+      expect(payload.data.relevant).toBe(1);
+      expect(payload.data.irrelevant).toBe(1);
+      expect(payload.data.failed).toBe(0);
+      expect(payload.data.remaining).toBe(0);
+      expect(payload.data.dryRun).toBe(false);
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+      const createdEventId = payload.data.results.find(
+        (r) => r.itemId === 'item_seed_005',
+      )?.eventId;
+      expect(createdEventId).toBe('evt_seed_hash_005');
+
+      const detailRes = await fetchApi(`/api/events/${createdEventId}`);
+      expect(detailRes.status).toBe(200);
+      const detail = getEventDetailResponseSchema.parse(await detailRes.json());
+      expect(detail.data.titleVi).toContain('xóa tài khoản');
+      expect(detail.data.items).toHaveLength(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('scheduled() skips safely without GEMINI_API_KEY and runs classify batch when configured', async () => {
+    const controller = {
+      cron: '0 * * * *',
+      scheduledTime: Date.now(),
+      noRetry: () => undefined,
+    } as ScheduledController;
+    const ctx = {
+      waitUntil: () => undefined,
+      passThroughOnException: () => undefined,
+      props: {},
+    } as unknown as ExecutionContext;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(
+        JSON.stringify({
+          id: 'v1_sched',
+          status: 'completed',
+          steps: [
+            {
+              type: 'model_output',
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({ relevant: false, reason: 'Scheduled triage skip.' }),
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
     });
+
+    try {
+      await worker.scheduled?.(controller, { ...env, GEMINI_API_KEY: undefined }, ctx);
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      await worker.scheduled?.(controller, env, ctx);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('handles CORS preflight, disallowed origins, 405, and 404 properly', async () => {

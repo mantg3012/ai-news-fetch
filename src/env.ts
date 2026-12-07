@@ -15,6 +15,7 @@ export interface Env {
   /** Gemini model names configured via wrangler.toml [vars]. */
   GEMINI_TRIAGE_MODEL?: string;
   GEMINI_EXTRACT_MODEL?: string;
+  GEMINI_EXTRACT_FALLBACK_MODEL?: string;
 
   /** Phase 0 secrets (configured via `wrangler secret put` or local `.dev.vars`). */
   LARK_APP_ID?: string;
