@@ -27,4 +27,9 @@ export interface Env {
   BROWSER?: Fetcher;
   PIPELINE_QUEUE?: Queue;
   VECTORIZE?: VectorizeIndex;
+
+  /** Phase 0/1 Lark callback verification, Web App URL, and CORS origins. */
+  LARK_VERIFICATION_TOKEN?: string;
+  WEB_APP_URL?: string;
+  ALLOWED_ORIGINS?: string;
 }

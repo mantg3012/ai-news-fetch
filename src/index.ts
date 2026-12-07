@@ -1,4 +1,6 @@
+import { handleApiRequest } from './api/router';
 import type { Env } from './env';
+import { sendDailyDigest } from './outputs/lark/digest';
 
 interface LogEntry {
   level: 'info' | 'warn' | 'error';
@@ -8,11 +10,18 @@ interface LogEntry {
 }
 
 function logJson(entry: LogEntry): void {
-  console.log(JSON.stringify(entry));
+  const line = JSON.stringify(entry);
+  if (entry.level === 'error') {
+    console.error(line);
+  } else if (entry.level === 'warn') {
+    console.warn(line);
+  } else {
+    console.info(line);
+  }
 }
 
 const worker: ExportedHandler<Env> = {
-  async fetch(request: Request, _env: Env, _ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     logJson({
@@ -22,26 +31,15 @@ const worker: ExportedHandler<Env> = {
       msg: `${request.method} ${url.pathname}`,
     });
 
-    // TODO(IMPLEMENTATION_BRIEF.md Section 7): Implement real GET /health from D1,
-    // POST /run?source=<id>, POST /digest/preview (with X-Admin-Token),
-    // and Section 8 Lark interactive card callback endpoint.
-    if (request.method === 'GET' && url.pathname === '/health') {
-      return Response.json(
-        {
-          status: 'ok',
-          service: 'store-policy-radar',
-          sources: [],
-        },
-        { status: 200 },
-      );
-    }
+    const apiResponse = await handleApiRequest(request, env);
+    if (apiResponse) return apiResponse;
 
     return Response.json({ error: 'Not found' }, { status: 404 });
   },
 
   async scheduled(
     controller: ScheduledController,
-    _env: Env,
+    env: Env,
     _ctx: ExecutionContext,
   ): Promise<void> {
     logJson({
@@ -51,8 +49,9 @@ const worker: ExportedHandler<Env> = {
       msg: `Cron triggered: ${controller.cron}`,
     });
 
-    // TODO(IMPLEMENTATION_BRIEF.md Section 4 & Section 7): Dispatch collectors whose
-    // `schedule` matches the current cron tick and trigger daily digest on schedule.
+    if (controller.cron === '0 2 * * 1-5') {
+      await sendDailyDigest(env);
+    }
   },
 
   async queue(batch: MessageBatch<unknown>, _env: Env, _ctx: ExecutionContext): Promise<void> {
