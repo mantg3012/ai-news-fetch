@@ -85,6 +85,19 @@ export interface UpsertEventImpactInput {
   dueDate: string | null;
 }
 
+export interface CommunityWaveCandidateRow extends CrawlItemRow {
+  source_platform: SourcePlatform;
+  source_name: string;
+}
+
+export interface ExistingWaveEventRef {
+  id: string;
+  slug: string;
+  titleVi: string;
+  summaryVi: string;
+  linkedItemCount: number;
+}
+
 interface CountRow {
   total: number;
 }
@@ -148,6 +161,18 @@ interface ItemTableRow {
   extracted_json: string | null;
   event_id: string | null;
   digested_at: string | null;
+}
+
+interface CommunityWaveCandidateQueryRow extends ItemTableRow {
+  source_platform: string;
+  source_name: string;
+}
+
+interface ExistingWaveQueryRow {
+  id: string;
+  title_vi: string;
+  summary_vi: string;
+  linked_item_count: number;
 }
 
 interface AppRow {
@@ -437,6 +462,110 @@ export class RadarRepository {
   async countPendingItems(): Promise<number> {
     const row = await this.db
       .prepare(`SELECT COUNT(*) AS total FROM items WHERE triage_result IS NULL`)
+      .first<CountRow>();
+
+    return Number(row?.total ?? 0);
+  }
+
+  /**
+   * Lists recent unassigned community items matching at least one compliance keyword,
+   * used by the Community Wave Detector (`src/pipeline/cluster.ts`).
+   */
+  async listCommunityWaveCandidates(
+    sinceIso: string,
+    limit = 60,
+  ): Promise<CommunityWaveCandidateRow[]> {
+    const result = await this.db
+      .prepare(
+        `SELECT
+           i.id, i.source_id, i.url, i.title, i.body, i.diff_before, i.author,
+           i.published_at, i.fetched_at, i.content_hash, i.keyword_hits,
+           i.triage_result, i.extracted_json, i.event_id, i.digested_at,
+           s.platform AS source_platform,
+           s.name AS source_name
+         FROM items i
+         INNER JOIN sources s ON s.id = i.source_id
+         WHERE s.trust = 'community'
+           AND i.fetched_at >= ?
+           AND i.event_id IS NULL
+           AND i.keyword_hits IS NOT NULL
+           AND i.keyword_hits != '[]'
+         ORDER BY i.fetched_at DESC, i.id ASC
+         LIMIT ?`,
+      )
+      .bind(sinceIso, limit)
+      .all<CommunityWaveCandidateQueryRow>();
+
+    return result.results.map((row) => {
+      const parsedItem = crawlItemRowSchema.parse({
+        id: row.id,
+        source_id: row.source_id,
+        url: row.url,
+        title: row.title,
+        body: row.body,
+        diff_before: row.diff_before,
+        author: row.author,
+        published_at: row.published_at,
+        fetched_at: row.fetched_at,
+        content_hash: row.content_hash,
+        keyword_hits: row.keyword_hits,
+        triage_result: parseTriageStatus(row.triage_result),
+        extracted_json: row.extracted_json,
+        event_id: row.event_id,
+        digested_at: row.digested_at,
+      });
+
+      return {
+        ...parsedItem,
+        source_platform: parsePlatform(row.source_platform),
+        source_name: row.source_name,
+      };
+    });
+  }
+
+  /**
+   * Lists open community wave events (`evt_wave_<platform>_<slug>`) seen within the recent window
+   * so newly crawled posts can attach to an existing wave instead of duplicating events.
+   */
+  async listRecentWaveEvents(
+    platform: SourcePlatform,
+    sinceIso: string,
+  ): Promise<ExistingWaveEventRef[]> {
+    const prefix = `evt_wave_${platform}_`;
+    const result = await this.db
+      .prepare(
+        `SELECT
+           e.id,
+           e.title_vi,
+           e.summary_vi,
+           (SELECT COUNT(*) FROM items i WHERE i.event_id = e.id) AS linked_item_count
+         FROM events e
+         WHERE e.id LIKE ?
+           AND e.platform = ?
+           AND e.has_official = 0
+           AND e.status NOT IN ('done', 'dismissed')
+           AND e.last_seen >= ?
+         ORDER BY e.last_seen DESC
+         LIMIT 20`,
+      )
+      .bind(`${prefix}%`, platform, sinceIso)
+      .all<ExistingWaveQueryRow>();
+
+    return result.results
+      .filter((row) => row.id.startsWith(prefix) && row.id.length > prefix.length)
+      .map((row) => ({
+        id: row.id,
+        slug: row.id.slice(prefix.length),
+        titleVi: row.title_vi,
+        summaryVi: row.summary_vi,
+        linkedItemCount: Math.max(0, Number(row.linked_item_count ?? 0)),
+      }));
+  }
+
+  async countItemsForEvent(eventId: string): Promise<number> {
+    const row = await this.db
+      .prepare(`SELECT COUNT(*) AS total FROM items WHERE event_id = ?`)
+      .bind(eventId)
       .first<CountRow>();
 
     return Number(row?.total ?? 0);

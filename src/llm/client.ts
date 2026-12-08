@@ -157,6 +157,8 @@ const UNSUPPORTED_SCHEMA_KEYS = new Set([
   '$schema',
   'minLength',
   'maxLength',
+  'minItems',
+  'maxItems',
   'minProperties',
   'maxProperties',
   'uniqueItems',

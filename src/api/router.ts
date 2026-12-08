@@ -1,9 +1,11 @@
 import {
   classifyBatchRequestSchema,
+  detectWavesRequestSchema,
   listEventsQuerySchema,
   listItemsQuerySchema,
   patchEventBodySchema,
   type ClassifyBatchResponse,
+  type DetectWavesResponse,
   type GetAppImpactsResponse,
   type GetEventDetailResponse,
   type ListAppsResponse,
@@ -14,7 +16,9 @@ import {
 import { RadarRepository } from '../db/repo';
 import type { Env } from '../env';
 import { getHealthReport } from '../health';
+import { LlmError } from '../llm';
 import { classifyPendingItems } from '../pipeline/classify';
+import { detectCommunityWaves } from '../pipeline/cluster';
 import {
   buildCorsHeaders,
   buildPaginationMeta,
@@ -216,6 +220,42 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
       const batchResult = await classifyPendingItems(env, parsed.data);
       const response: ClassifyBatchResponse = { data: batchResult };
       return jsonResponse(response, 200, corsHeaders);
+    }
+
+    // POST /api/admin/waves
+    if (pathname === '/api/admin/waves') {
+      if (method !== 'POST') {
+        return errorResponse(
+          'METHOD_NOT_ALLOWED',
+          `Method ${method} not allowed`,
+          405,
+          corsHeaders,
+        );
+      }
+      if (!verifyAdminToken(request, env)) {
+        return errorResponse('UNAUTHORIZED', 'Missing or invalid X-Admin-Token', 401, corsHeaders);
+      }
+      const parsed = await parseJsonBody(request, detectWavesRequestSchema, {
+        allowEmptyObject: true,
+      });
+      if (!parsed.ok) {
+        return errorResponse('BAD_REQUEST', parsed.message, 400, corsHeaders, parsed.details);
+      }
+
+      try {
+        const waveResult = await detectCommunityWaves(env, parsed.data);
+        const response: DetectWavesResponse = { data: waveResult };
+        return jsonResponse(response, 200, corsHeaders);
+      } catch (waveErr: unknown) {
+        if (waveErr instanceof LlmError) {
+          return errorResponse('INTERNAL_ERROR', waveErr.message, 502, corsHeaders, {
+            code: waveErr.code,
+            status: waveErr.status,
+            retryable: waveErr.retryable,
+          });
+        }
+        throw waveErr;
+      }
     }
 
     return errorResponse('NOT_FOUND', `Route not found: ${pathname}`, 404, corsHeaders);

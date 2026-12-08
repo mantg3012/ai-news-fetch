@@ -6,6 +6,7 @@ import type { Env } from './env';
 import { dispatchCron, handleCrawlRequest } from './ingest/dispatch';
 import { sendDailyDigest } from './outputs/lark/digest';
 import { classifyPendingItems } from './pipeline/classify';
+import { detectCommunityWaves } from './pipeline/cluster';
 
 const worker: ExportedHandler<Env> = {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
@@ -67,6 +68,22 @@ const worker: ExportedHandler<Env> = {
           step: 'scheduled.classify',
           msg: `Scheduled classification failed: ${message}`,
         });
+      }
+
+      // Step 2b — Community Wave Detector: run twice daily (12h cron) to cluster recurring
+      // developer reports across forums/HN/Reddit into corroboration-scored wave events.
+      if (controller.cron === '0 */12 * * *') {
+        try {
+          await detectCommunityWaves(env);
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error);
+          logJson({
+            level: 'error',
+            sourceId: null,
+            step: 'scheduled.waves',
+            msg: `Scheduled community wave detection failed: ${message}`,
+          });
+        }
       }
     }
 

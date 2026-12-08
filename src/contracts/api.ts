@@ -17,6 +17,7 @@ export const API_ENDPOINTS = {
   listApps: 'GET /api/apps',
   getAppImpacts: 'GET /api/apps/:packageName/impacts',
   adminClassify: 'POST /api/admin/classify',
+  adminWaves: 'POST /api/admin/waves',
   adminCrawl: 'POST /api/admin/crawl',
 } as const;
 
@@ -368,3 +369,44 @@ export const crawlRunResponseSchema = z.object({
   data: crawlRunResultSchema,
 });
 export type CrawlRunResponse = z.infer<typeof crawlRunResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Admin Community Wave Detection API: POST /api/admin/waves (X-Admin-Token)
+// ---------------------------------------------------------------------------
+
+export const detectWavesRequestSchema = z.object({
+  /** Lookback window in days for unassigned community items (1..30, default 7). */
+  windowDays: z.number().int().min(1).max(30).default(7),
+  /** Minimum distinct community posts required to create a brand-new wave (2..10, default 2). */
+  minClusterSize: z.number().int().min(2).max(10).default(2),
+  /** If true, evaluates waves without writing events or linking items in D1. */
+  dryRun: z.boolean().default(false),
+});
+export type DetectWavesRequest = z.infer<typeof detectWavesRequestSchema>;
+
+export const detectedWaveDtoSchema = z.object({
+  eventId: z.string().min(1),
+  slug: z.string().min(1),
+  platform: sourcePlatformSchema,
+  type: eventTypeSchema,
+  titleVi: z.string().min(1),
+  summaryVi: z.string().min(1),
+  corroboration: z.number().int().min(1),
+  severity: z.number().int().min(0).max(100),
+  status: eventStatusSchema,
+  itemIds: z.array(z.string().min(1)).min(1),
+  isNewEvent: z.boolean(),
+});
+export type DetectedWaveDto = z.infer<typeof detectedWaveDtoSchema>;
+
+export const detectWavesResponseSchema = z.object({
+  data: z.object({
+    scannedItems: z.number().int().min(0),
+    platformsAnalyzed: z.array(sourcePlatformSchema),
+    wavesDetected: z.number().int().min(0),
+    itemsLinked: z.number().int().min(0),
+    dryRun: z.boolean(),
+    waves: z.array(detectedWaveDtoSchema),
+  }),
+});
+export type DetectWavesResponse = z.infer<typeof detectWavesResponseSchema>;
