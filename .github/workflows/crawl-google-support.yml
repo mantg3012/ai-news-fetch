@@ -1,15 +1,16 @@
-name: Crawl Google Support Sources
+name: Crawl External Egress Sources
 
 on:
   schedule:
-    # Offset by 15 minutes from Cloudflare Worker's `0 */12 * * *` cron
-    - cron: '15 */12 * * *'
+    # Run every 6 hours (offset by 15 minutes from Cloudflare Worker crons) for sources that
+    # rate-limit or block Cloudflare Workers shared egress IPs (support.google.com, news.google.com, api.stackexchange.com)
+    - cron: '15 */6 * * *'
   workflow_dispatch:
     inputs:
       source_ids:
-        description: 'Comma-separated source IDs (defaults to play_policy_deadlines,play_console_announcements,forum_play_dev_community)'
+        description: 'Comma-separated source IDs (defaults to all 7 external-crawl sources)'
         required: false
-        default: 'play_policy_deadlines,play_console_announcements,forum_play_dev_community'
+        default: 'play_policy_deadlines,play_console_announcements,forum_play_dev_community,news_gnews_google_play,news_gnews_app_store,forum_so_play_console,forum_so_app_store_connect'
 
 permissions:
   contents: read
@@ -34,11 +35,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Crawl Google Support pages and push to Worker
+      - name: Crawl external-egress sources and push to Worker
         env:
           WORKER_URL: ${{ secrets.WORKER_URL }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
-          SOURCE_IDS: ${{ inputs.source_ids || 'play_policy_deadlines,play_console_announcements,forum_play_dev_community' }}
+          SOURCE_IDS: ${{ inputs.source_ids || 'play_policy_deadlines,play_console_announcements,forum_play_dev_community,news_gnews_google_play,news_gnews_app_store,forum_so_play_console,forum_so_app_store_connect' }}
         run: |
           if [ -z "$WORKER_URL" ] || [ -z "$ADMIN_TOKEN" ]; then
             if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then

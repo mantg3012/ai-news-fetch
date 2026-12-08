@@ -18,8 +18,8 @@ GEMINI_TRIAGE_MODEL = "gemini-3.5-flash-lite"
 GEMINI_EXTRACT_MODEL = "gemini-4-hydrogen"
 GEMINI_EXTRACT_FALLBACK_MODEL = "gemini-3.8-flash,gemini-3.5-flash-lite"
 # Uncomment after switching .github/workflows/crawl-google-support.yml secrets to production
-# so Cloudflare cron skips support.google.com sources crawled via GitHub Actions:
-# EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements,forum_play_dev_community"
+# so Cloudflare cron skips egress-sensitive sources crawled via GitHub Actions:
+# EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements,forum_play_dev_community,news_gnews_google_play,news_gnews_app_store,forum_so_play_console,forum_so_app_store_connect"
 
 [observability]
 enabled = true
@@ -58,8 +58,8 @@ ALLOWED_ORIGINS = "*"
 GEMINI_TRIAGE_MODEL = "gemini-3.5-flash-lite"
 GEMINI_EXTRACT_MODEL = "gemini-4-hydrogen"
 GEMINI_EXTRACT_FALLBACK_MODEL = "gemini-3.8-flash,gemini-3.5-flash-lite"
-# GitHub Actions currently crawls support.google.com sources into staging
-EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements,forum_play_dev_community"
+# GitHub Actions crawls egress-sensitive sources (support.google.com, news.google.com, api.stackexchange.com) into staging
+EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements,forum_play_dev_community,news_gnews_google_play,news_gnews_app_store,forum_so_play_console,forum_so_app_store_connect"
 
 [[env.staging.d1_databases]]
 binding = "DB"

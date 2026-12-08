@@ -1,4 +1,4 @@
-/* global AbortSignal, fetch */
+/* global AbortSignal, URL, fetch */
 import console from 'node:console';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -11,9 +11,14 @@ const DEFAULT_SOURCE_IDS = [
   'play_policy_deadlines',
   'play_console_announcements',
   'forum_play_dev_community',
+  'news_gnews_google_play',
+  'news_gnews_app_store',
+  'forum_so_play_console',
+  'forum_so_app_store_connect',
 ];
 const FETCH_TIMEOUT_MS = 25_000;
 const SAME_HOST_DELAY_MS = 5_000;
+const CROSS_HOST_DELAY_MS = 1_000;
 
 /**
  * Slices a simple tag region (e.g. `<article ...>...</article>`) so only the relevant
@@ -175,7 +180,9 @@ async function main() {
     }
 
     if (i < sources.length - 1) {
-      await sleep(SAME_HOST_DELAY_MS);
+      const currentHost = new URL(source.url).hostname.toLowerCase();
+      const nextHost = new URL(sources[i + 1].url).hostname.toLowerCase();
+      await sleep(currentHost === nextHost ? SAME_HOST_DELAY_MS : CROSS_HOST_DELAY_MS);
     }
   }
 
