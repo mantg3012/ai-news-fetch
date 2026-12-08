@@ -29,7 +29,7 @@ describe('HTTP REST API (Cloudflare Workers + D1 integration)', () => {
     expect(res.status).toBe(200);
     const healthy = healthResponseSchema.parse(await res.json());
     expect(healthy.status).toBe('ok');
-    expect(healthy.sources).toHaveLength(6);
+    expect(healthy.sources).toHaveLength(7);
 
     await env.DB.prepare(
       `UPDATE sources

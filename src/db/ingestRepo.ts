@@ -126,7 +126,19 @@ const INSERT_ITEM_SQL = `INSERT INTO items (
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(content_hash) DO NOTHING`;
 
-function buildInsertStatement(db: D1Database, item: NormalizedItem): D1PreparedStatement {
+export interface InsertItemsOptions {
+  /**
+   * When true (used on an RSS source's initial run), sets `digested_at = fetched_at`
+   * so historical posts do not flood the first daily digest.
+   */
+  markDigested?: boolean;
+}
+
+function buildInsertStatement(
+  db: D1Database,
+  item: NormalizedItem,
+  markDigested: boolean,
+): D1PreparedStatement {
   const row: CrawlItemRow = {
     id: crypto.randomUUID(),
     source_id: item.sourceId,
@@ -142,7 +154,7 @@ function buildInsertStatement(db: D1Database, item: NormalizedItem): D1PreparedS
     triage_result: null,
     extracted_json: null,
     event_id: null,
-    digested_at: null,
+    digested_at: markDigested ? item.fetchedAt : null,
   };
   const v = crawlItemRowSchema.parse(row);
   return db
@@ -164,17 +176,30 @@ function buildInsertStatement(db: D1Database, item: NormalizedItem): D1PreparedS
 }
 
 /**
+ * Returns true when `sourceId` has never completed a successful crawl yet (`last_success_at IS NULL`).
+ */
+export async function isFirstSourceRun(db: D1Database, sourceId: string): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT last_success_at FROM sources WHERE id = ?')
+    .bind(sourceId)
+    .first<{ last_success_at: string | null }>();
+  return row === null || row.last_success_at === null;
+}
+
+/**
  * Validates every item, then inserts them in ONE `db.batch` (one D1 round trip), deduplicating on
  * `content_hash`. Never writes Classify-owned columns (`triage_result`, `extracted_json`, `event_id`).
  */
 export async function insertItems(
   db: D1Database,
   items: NormalizedItem[],
+  options: InsertItemsOptions = {},
 ): Promise<{ inserted: number; duplicates: number }> {
   if (items.length === 0) {
     return { inserted: 0, duplicates: 0 };
   }
-  const results = await db.batch(items.map((item) => buildInsertStatement(db, item)));
+  const markDigested = options.markDigested === true;
+  const results = await db.batch(items.map((item) => buildInsertStatement(db, item, markDigested)));
   const inserted = results.filter((r) => r.meta.changes > 0).length;
   return { inserted, duplicates: items.length - inserted };
 }
@@ -183,8 +208,9 @@ export async function insertItems(
 export async function insertItem(
   db: D1Database,
   item: NormalizedItem,
+  options: InsertItemsOptions = {},
 ): Promise<'inserted' | 'duplicate'> {
-  const { inserted } = await insertItems(db, [item]);
+  const { inserted } = await insertItems(db, [item], options);
   return inserted === 1 ? 'inserted' : 'duplicate';
 }
 

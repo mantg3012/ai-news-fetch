@@ -15,7 +15,7 @@ import {
   type CrawlRunResponse,
   type CrawlRunResultDto,
 } from '../contracts';
-import { insertItems, syncSources } from '../db/ingestRepo';
+import { insertItems, isFirstSourceRun, syncSources } from '../db/ingestRepo';
 import type { Env } from '../env';
 import { recordSourceRunResult } from '../health';
 import { normalizeItem } from '../pipeline/normalize';
@@ -132,6 +132,8 @@ export async function runSource(
   let duplicates = 0;
 
   try {
+    // RSS first run marks historical items as already digested so old posts do not spam the first digest.
+    const markDigested = source.kind === 'rss' && (await isFirstSourceRun(env.DB, sourceId));
     const collector = getCollector(source);
     const collectOptions =
       options.prefetchedBody !== undefined ? { prefetchedBody: options.prefetchedBody } : undefined;
@@ -147,7 +149,7 @@ export async function runSource(
       await Promise.all(items.map((item) => normalizeItem(item, keywords)))
     ).filter((item) => item !== null);
     const skipped = items.length - normalized.length;
-    ({ inserted, duplicates } = await insertItems(env.DB, normalized));
+    ({ inserted, duplicates } = await insertItems(env.DB, normalized, { markDigested }));
 
     await commit?.();
     logJson({

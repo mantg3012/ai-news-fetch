@@ -7,7 +7,8 @@ import { classifyPendingItems } from './pipeline/classify';
 
 const worker: ExportedHandler<Env> = {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
-    if (new URL(request.url).pathname === '/api/admin/crawl') {
+    const pathname = new URL(request.url).pathname;
+    if (pathname === '/api/admin/crawl' || pathname === '/api/admin/crawl/') {
       return handleCrawlRequest(request, env);
     }
     return handleApiRequest(request, env);

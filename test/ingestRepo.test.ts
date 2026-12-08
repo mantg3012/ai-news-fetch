@@ -9,6 +9,8 @@ import {
 import {
   getSnapshots,
   insertItem,
+  insertItems,
+  isFirstSourceRun,
   recordSourceFailure,
   recordSourceSuccess,
   replaceSnapshots,
@@ -314,5 +316,35 @@ describe('ingestRepo', () => {
 
     expect(afterSuccess.consecutive_failures).toBe(0);
     expect(afterSuccess.last_success_at).toBe('2026-12-07T03:00:00.000Z');
+  });
+
+  it('detects first source run and marks digested_at = fetched_at when markDigested is true', async () => {
+    await syncSources(env.DB, [SOURCE_APPLE_NEWS]);
+    expect(await isFirstSourceRun(env.DB, SOURCE_APPLE_NEWS.id)).toBe(true);
+
+    const firstRunItem: NormalizedItem = {
+      sourceId: SOURCE_APPLE_NEWS.id,
+      url: 'https://developer.apple.com/news/?id=initial-rss',
+      canonicalUrl: 'https://developer.apple.com/news/?id=initial-rss',
+      title: 'Initial RSS post',
+      body: 'Policy update from initial RSS fetch.',
+      contentHash: 'hash_initial_rss_001',
+      keywordHits: ['policy'],
+      fetchedAt: '2026-12-08T01:00:00.000Z',
+    };
+
+    const res = await insertItems(env.DB, [firstRunItem], { markDigested: true });
+    expect(res).toEqual({ inserted: 1, duplicates: 0 });
+
+    const stored = crawlItemRowSchema.parse(
+      await env.DB.prepare('SELECT * FROM items WHERE content_hash = ?')
+        .bind(firstRunItem.contentHash)
+        .first(),
+    );
+    expect(stored.triage_result).toBeNull();
+    expect(stored.digested_at).toBe(firstRunItem.fetchedAt);
+
+    await recordSourceSuccess(env.DB, SOURCE_APPLE_NEWS.id, '2026-12-08T01:00:05.000Z');
+    expect(await isFirstSourceRun(env.DB, SOURCE_APPLE_NEWS.id)).toBe(false);
   });
 });

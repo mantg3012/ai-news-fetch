@@ -10,7 +10,7 @@ INSERT OR REPLACE INTO sources (
     'play_policy_deadlines',
     'Google Play – Policy Deadlines',
     'android', 'html_diff', 'official',
-    'https://play.google.com/about/updates-resources/updates/',
+    'https://support.google.com/googleplay/android-developer/table/12921780',
     1, '2026-12-07T01:00:00.000Z', NULL, NULL, 0
   ),
   (
@@ -31,14 +31,14 @@ INSERT OR REPLACE INTO sources (
     'android_dev_blog',
     'Android Developers Blog',
     'android', 'rss', 'official',
-    'https://android-developers.googleblog.com/feeds/posts/default',
+    'https://developer.android.com/static/blog/atom.xml',
     1, '2026-12-07T02:00:00.000Z', NULL, NULL, 0
   ),
   (
     'apple_dev_news',
     'Apple Developer News',
     'ios', 'rss', 'official',
-    'https://developer.apple.com/news/rss/news.rss',
+    'https://developer.apple.com/news/rss/',
     1, '2026-12-07T02:00:00.000Z', NULL, NULL, 0
   ),
   (
@@ -46,6 +46,13 @@ INSERT OR REPLACE INTO sources (
     'App Review Guidelines',
     'ios', 'html_diff', 'official',
     'https://developer.apple.com/app-store/review/guidelines/',
+    1, '2026-12-07T02:00:00.000Z', NULL, NULL, 0
+  ),
+  (
+    'apple_upcoming_requirements',
+    'Apple – Upcoming Requirements',
+    'ios', 'html_diff', 'official',
+    'https://developer.apple.com/support/upcoming-requirements/',
     1, '2026-12-07T02:00:00.000Z', NULL, NULL, 0
   );
 
