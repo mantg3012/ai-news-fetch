@@ -13,7 +13,11 @@ const worker: ExportedHandler<Env> = {
     return handleApiRequest(request, env);
   },
 
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
     logJson({
       level: 'info',
       sourceId: null,
@@ -21,9 +25,21 @@ const worker: ExportedHandler<Env> = {
       msg: `Cron triggered: ${controller.cron}`,
     });
 
-    // Crawler: each source matching this cron runs in its own invocation via SELF (D8).
-    ctx.waitUntil(dispatchCron(controller.cron, env));
+    // Step 1 — Crawler: run each source matching this cron via SELF before classifying,
+    // so newly ingested items (`triage_result IS NULL`) are picked up in the same tick.
+    try {
+      await dispatchCron(controller.cron, env);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      logJson({
+        level: 'error',
+        sourceId: null,
+        step: 'scheduled.crawl',
+        msg: `Scheduled crawl dispatch failed: ${message}`,
+      });
+    }
 
+    // Step 2 — AI Classify: process pending items in D1 within Workers subrequest limits.
     if (!env.GEMINI_API_KEY?.trim()) {
       logJson({
         level: 'warn',

@@ -2,12 +2,15 @@ const USER_AGENT = 'StorePolicyRadarBot/0.1';
 const REQUEST_TIMEOUT_MS = 20_000;
 const MAX_RETRIES = 2;
 const DEFAULT_RETRY_DELAY_MS = 1000;
+const MAX_RETRY_AFTER_MS = 10_000;
 
 export interface FetchTextOptions {
   start?: string;
   end?: string;
   maxBytes?: number;
   retryDelayMs?: number;
+  /** Retry HTTP 429 even when Retry-After is absent (default false to avoid hammering rate-limited hosts). */
+  retryOn429?: boolean;
 }
 
 class NonRetryableFetchError extends Error {
@@ -17,8 +20,37 @@ class NonRetryableFetchError extends Error {
   }
 }
 
-function isRetryableStatus(status: number): boolean {
-  return status === 429 || (status >= 500 && status <= 599);
+class RetryableFetchError extends Error {
+  readonly retryAfterMs: number | null;
+
+  constructor(message: string, retryAfterMs: number | null = null) {
+    super(message);
+    this.name = 'RetryableFetchError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+function isRetryableServerStatus(status: number): boolean {
+  return status >= 500 && status <= 599;
+}
+
+export function parseRetryAfterMs(headerValue: string | null): number | null {
+  if (headerValue === null) {
+    return null;
+  }
+  const trimmed = headerValue.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.round(seconds * 1_000);
+  }
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    return Math.max(0, dateMs - Date.now());
+  }
+  return null;
 }
 
 async function cancelBodySafely(res: Response): Promise<void> {
@@ -165,8 +197,9 @@ async function readStreamWithOptions(
 
 /**
  * Fetch text from a URL with a custom User-Agent, 20s per-attempt timeout,
- * bounded retries on 5xx/429/network errors, and optional streaming early-stop
- * via `{ start, end, maxBytes }`.
+ * bounded retries on 5xx/network errors (and 429 only when a short Retry-After <= 10s
+ * is provided or `retryOn429` is set), and optional streaming early-stop via
+ * `{ start, end, maxBytes }`.
  */
 export async function fetchText(url: string, opts?: FetchTextOptions): Promise<string> {
   const retryDelayMs = opts?.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
@@ -181,6 +214,8 @@ export async function fetchText(url: string, opts?: FetchTextOptions): Promise<s
       const res = await fetch(url, {
         headers: {
           'User-Agent': USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
         },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -188,8 +223,25 @@ export async function fetchText(url: string, opts?: FetchTextOptions): Promise<s
       if (!res.ok) {
         await cancelBodySafely(res);
         const message = `HTTP ${res.status} fetching ${url}`;
-        if (isRetryableStatus(res.status)) {
-          throw new Error(message);
+
+        if (res.status === 429) {
+          const retryAfterHeader = res.headers.get('Retry-After');
+          const retryAfterMs = parseRetryAfterMs(retryAfterHeader);
+          const canRetry429 =
+            (retryAfterMs !== null && retryAfterMs <= MAX_RETRY_AFTER_MS) ||
+            (retryAfterMs === null && opts?.retryOn429 === true);
+          if (canRetry429) {
+            throw new RetryableFetchError(message, retryAfterMs);
+          }
+          const detail =
+            retryAfterHeader !== null && retryAfterHeader.trim().length > 0
+              ? `${message} (Retry-After: ${retryAfterHeader.trim()})`
+              : message;
+          throw new NonRetryableFetchError(detail);
+        }
+
+        if (isRetryableServerStatus(res.status)) {
+          throw new RetryableFetchError(message);
         }
         throw new NonRetryableFetchError(message);
       }
@@ -205,7 +257,11 @@ export async function fetchText(url: string, opts?: FetchTextOptions): Promise<s
       }
       lastError = error;
       if (attempt <= MAX_RETRIES) {
-        await sleep(retryDelayMs * attempt);
+        const delayMs =
+          error instanceof RetryableFetchError && error.retryAfterMs !== null
+            ? error.retryAfterMs
+            : retryDelayMs * attempt;
+        await sleep(delayMs);
       }
     }
   }

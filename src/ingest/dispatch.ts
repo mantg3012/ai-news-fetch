@@ -3,22 +3,37 @@ import {
   errorResponse,
   jsonResponse,
   logJson,
+  parseJsonBody,
   verifyAdminToken,
 } from '../api/http';
 import { htmlDiffCollector } from '../collectors/htmlDiff';
 import { rssCollector } from '../collectors/rss';
 import type { Collector } from '../collectors/types';
 import { loadConfig, type SourceConfig } from '../config';
+import {
+  crawlRequestBodySchema,
+  type CrawlRunResponse,
+  type CrawlRunResultDto,
+} from '../contracts';
 import { insertItems, syncSources } from '../db/ingestRepo';
 import type { Env } from '../env';
 import { recordSourceRunResult } from '../health';
 import { normalizeItem } from '../pipeline/normalize';
 
-export interface CrawlRunResult {
-  sourceId: string;
-  inserted: number;
-  duplicates: number;
-  error: string | null;
+export type CrawlRunResult = CrawlRunResultDto;
+
+export const DEFAULT_SAME_HOST_DELAY_MS = 2_000;
+
+export interface RunSourceOptions {
+  /** Optional pre-fetched HTML/XML content pushed via `POST /api/admin/crawl?source=<id>`. */
+  prefetchedBody?: string;
+}
+
+export interface DispatchCronOptions {
+  /** Polite delay between consecutive requests to the same hostname (defaults to 2000ms). */
+  sameHostDelayMs?: number;
+  /** Optional sleep override for deterministic tests. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export class UnknownSourceError extends Error {
@@ -51,10 +66,60 @@ function extractResponseData(bodyText: string): string {
   return bodyText;
 }
 
+function defaultSleep(ms: number): Promise<void> {
+  if (ms <= 0) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+export function parseExternalCrawlSources(raw: string | undefined): Set<string> {
+  if (!raw) {
+    return new Set();
+  }
+  return new Set(
+    raw
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0),
+  );
+}
+
+function getSourceHostKey(source: SourceConfig): string {
+  try {
+    return new URL(source.url).hostname.toLowerCase();
+  } catch {
+    return source.id;
+  }
+}
+
+/**
+ * Groups sources by hostname while preserving declaration order within each host group.
+ */
+export function groupSourcesByHost(sources: SourceConfig[]): SourceConfig[][] {
+  const byHost = new Map<string, SourceConfig[]>();
+  for (const source of sources) {
+    const host = getSourceHostKey(source);
+    const group = byHost.get(host);
+    if (group) {
+      group.push(source);
+    } else {
+      byHost.set(host, [source]);
+    }
+  }
+  return Array.from(byHost.values());
+}
+
 /**
  * Runs a single source end-to-end: sync sources -> collect -> normalize -> insert items -> commit snapshot -> record health.
  */
-export async function runSource(env: Env, sourceId: string): Promise<CrawlRunResult> {
+export async function runSource(
+  env: Env,
+  sourceId: string,
+  options: RunSourceOptions = {},
+): Promise<CrawlRunResult> {
   const { sources, keywords } = loadConfig();
   await syncSources(env.DB, sources);
 
@@ -68,7 +133,9 @@ export async function runSource(env: Env, sourceId: string): Promise<CrawlRunRes
 
   try {
     const collector = getCollector(source);
-    const { items, commit } = await collector.collect(source, env);
+    const collectOptions =
+      options.prefetchedBody !== undefined ? { prefetchedBody: options.prefetchedBody } : undefined;
+    const { items, commit } = await collector.collect(source, env, collectOptions);
     logJson({
       level: 'info',
       sourceId,
@@ -114,10 +181,15 @@ export async function runSource(env: Env, sourceId: string): Promise<CrawlRunRes
 
 /**
  * HTTP handler for `POST /api/admin/crawl?source=<id>` protected by `X-Admin-Token`.
+ * Accepts an optional JSON body `{ "html": "..." }` for trusted external runners (e.g. GitHub Actions).
  */
 export async function handleCrawlRequest(request: Request, env: Env): Promise<Response> {
   const corsHeaders = buildCorsHeaders(request, env);
   const method = request.method.toUpperCase();
+
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
 
   if (method !== 'POST') {
     return errorResponse('METHOD_NOT_ALLOWED', `Method ${method} not allowed`, 405, corsHeaders);
@@ -138,9 +210,17 @@ export async function handleCrawlRequest(request: Request, env: Env): Promise<Re
     );
   }
 
+  const parsedBody = await parseJsonBody(request, crawlRequestBodySchema, {
+    allowEmptyObject: true,
+  });
+  if (!parsedBody.ok) {
+    return errorResponse('BAD_REQUEST', parsedBody.message, 400, corsHeaders, parsedBody.details);
+  }
+
   try {
-    const result = await runSource(env, sourceId);
-    return jsonResponse({ data: result }, 200, corsHeaders);
+    const result = await runSource(env, sourceId, { prefetchedBody: parsedBody.data.html });
+    const response: CrawlRunResponse = { data: result };
+    return jsonResponse(response, 200, corsHeaders);
   } catch (err) {
     if (err instanceof UnknownSourceError) {
       return errorResponse('NOT_FOUND', err.message, 404, corsHeaders);
@@ -157,11 +237,39 @@ export async function handleCrawlRequest(request: Request, env: Env): Promise<Re
 }
 
 /**
- * Dispatches all enabled sources matching `cron` in parallel via the `SELF` service binding.
+ * Dispatches enabled sources matching `cron` via the `SELF` service binding:
+ * - Distinct hostnames run concurrently.
+ * - Sources on the SAME hostname run strictly sequentially with a polite delay to avoid
+ *   parallel requests to the same domain and upstream HTTP 429 rate-limits.
+ * - Sources listed in `env.EXTERNAL_CRAWL_SOURCES` are skipped (crawled externally).
  */
-export async function dispatchCron(cron: string, env: Env): Promise<void> {
+export async function dispatchCron(
+  cron: string,
+  env: Env,
+  options: DispatchCronOptions = {},
+): Promise<void> {
   const { sources } = loadConfig();
-  const matching = sources.filter((source) => source.enabled && source.schedule === cron);
+  const externalSources = parseExternalCrawlSources(env.EXTERNAL_CRAWL_SOURCES);
+
+  const matchingForCron = sources.filter((source) => source.enabled && source.schedule === cron);
+  if (matchingForCron.length === 0) {
+    return;
+  }
+
+  const matching: SourceConfig[] = [];
+  for (const source of matchingForCron) {
+    if (externalSources.has(source.id)) {
+      logJson({
+        level: 'info',
+        sourceId: source.id,
+        step: 'dispatch',
+        msg: 'Skipping Worker cron dispatch (configured in EXTERNAL_CRAWL_SOURCES)',
+      });
+      continue;
+    }
+    matching.push(source);
+  }
+
   if (matching.length === 0) {
     return;
   }
@@ -178,39 +286,46 @@ export async function dispatchCron(cron: string, env: Env): Promise<void> {
     return;
   }
 
-  const results = await Promise.allSettled(
-    matching.map(async (source) => {
-      const response = await selfBinding.fetch(
-        `https://self/api/admin/crawl?source=${encodeURIComponent(source.id)}`,
-        {
-          method: 'POST',
-          headers: { 'X-Admin-Token': adminToken },
-        },
-      );
-      const bodyText = await response.text();
-      return { sourceId: source.id, status: response.status, bodyText };
+  const sameHostDelayMs = Math.max(0, options.sameHostDelayMs ?? DEFAULT_SAME_HOST_DELAY_MS);
+  const sleep = options.sleep ?? defaultSleep;
+  const hostGroups = groupSourcesByHost(matching);
+
+  await Promise.allSettled(
+    hostGroups.map(async (group) => {
+      for (let idx = 0; idx < group.length; idx += 1) {
+        const source = group[idx];
+        if (!source) {
+          continue;
+        }
+        try {
+          const response = await selfBinding.fetch(
+            `https://self/api/admin/crawl?source=${encodeURIComponent(source.id)}`,
+            {
+              method: 'POST',
+              headers: { 'X-Admin-Token': adminToken },
+            },
+          );
+          const bodyText = await response.text();
+          logJson({
+            level: response.status >= 200 && response.status < 300 ? 'info' : 'error',
+            sourceId: source.id,
+            step: 'dispatch',
+            msg: `status=${response.status} data=${extractResponseData(bodyText)}`,
+          });
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          logJson({
+            level: 'error',
+            sourceId: source.id,
+            step: 'dispatch',
+            msg: `Dispatch error: ${message}`,
+          });
+        }
+
+        if (idx < group.length - 1 && sameHostDelayMs > 0) {
+          await sleep(sameHostDelayMs);
+        }
+      }
     }),
   );
-
-  for (const [index, outcome] of results.entries()) {
-    const sourceId = matching[index]?.id ?? null;
-    if (outcome.status === 'fulfilled') {
-      const { status, bodyText } = outcome.value;
-      logJson({
-        level: status >= 200 && status < 300 ? 'info' : 'error',
-        sourceId,
-        step: 'dispatch',
-        msg: `status=${status} data=${extractResponseData(bodyText)}`,
-      });
-    } else {
-      const message =
-        outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-      logJson({
-        level: 'error',
-        sourceId,
-        step: 'dispatch',
-        msg: `Dispatch error: ${message}`,
-      });
-    }
-  }
 }

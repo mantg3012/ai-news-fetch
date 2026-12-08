@@ -74,6 +74,8 @@ describe('fetchText', () => {
     const [, init] = fetchSpy.mock.calls[0] ?? [];
     const headers = new Headers(init?.headers);
     expect(headers.get('User-Agent')).toBe('StorePolicyRadarBot/0.1');
+    expect(headers.get('Accept')).toContain('text/html');
+    expect(headers.get('Accept-Language')).toBe('en-US,en;q=0.9');
     expect(init?.signal).toBeInstanceOf(AbortSignal);
 
     expect(result.startsWith('<article')).toBe(true);
@@ -92,16 +94,55 @@ describe('fetchText', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('retries on 503 and succeeds on subsequent attempt', async () => {
+  it('retries on 503 and 429 with short Retry-After and succeeds on subsequent attempt', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
-      .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response('rate limited', { status: 429, headers: { 'Retry-After': '0' } }),
+      )
       .mockResolvedValueOnce(new Response('ok body', { status: 200 }));
 
     const result = await fetchText('https://example.com/retry', { retryDelayMs: 0 });
     expect(result).toBe('ok body');
     expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('fails fast on HTTP 429 without Retry-After (or long Retry-After) to avoid hammering rate-limited hosts', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response('rate limited', { status: 429, headers: { 'Retry-After': '120' } }),
+      );
+
+    await expect(
+      fetchText('https://support.google.com/googleplay/android-developer/table/12921780', {
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/429/);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    await expect(
+      fetchText('https://support.google.com/googleplay/android-developer/announcements/13412212', {
+        retryDelayMs: 0,
+      }),
+    ).rejects.toThrow(/Retry-After: 120/);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries HTTP 429 without Retry-After only when retryOn429 is explicitly true', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('rate limited', { status: 429 }))
+      .mockResolvedValueOnce(new Response('recovered', { status: 200 }));
+
+    const result = await fetchText('https://example.com/retry-429', {
+      retryDelayMs: 0,
+      retryOn429: true,
+    });
+    expect(result).toBe('recovered');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   it('throws immediately on 404 with status code in message and does not retry', async () => {

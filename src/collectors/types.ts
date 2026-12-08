@@ -29,8 +29,16 @@ export interface CollectResult {
   commit?: () => Promise<void>;
 }
 
+export interface CollectOptions {
+  /**
+   * Optional pre-fetched raw HTML/XML payload pushed by a trusted caller (e.g. GitHub Actions
+   * fallback for hosts that rate-limit Cloudflare Workers egress IPs).
+   */
+  prefetchedBody?: string;
+}
+
 export interface Collector {
-  collect(source: SourceConfig, env: Env): Promise<CollectResult>;
+  collect(source: SourceConfig, env: Env, options?: CollectOptions): Promise<CollectResult>;
 }
 
 export type { SourceConfig } from '../config';

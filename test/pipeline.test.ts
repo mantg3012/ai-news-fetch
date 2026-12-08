@@ -153,6 +153,38 @@ describe('triage.ts (rule-first + fast Gemini triage)', () => {
       logSpy.mockRestore();
     }
   });
+
+  it('sends modified html_diff sections (with diffBefore) to LLM triage even without literal include keywords', async () => {
+    const mockFetch = vi.fn<typeof fetch>(async () =>
+      makeGeminiOkResponse({
+        relevant: true,
+        reason: 'Mandates minimum Xcode/iOS SDK version for App Store Connect uploads.',
+      }),
+    );
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const result = await triageItem(
+        makeSampleItem({
+          sourceId: 'apple_upcoming_requirements',
+          title: 'SDK minimum requirements',
+          body: 'Starting April 28, 2026, apps uploaded to App Store Connect must be built with Xcode 16 and the iOS 18 SDK.',
+          diffBefore:
+            'Starting April 24, 2025, apps uploaded to App Store Connect must use Xcode 15.',
+        }),
+        keywords,
+        env,
+        {
+          llmOptions: { fetchImpl: mockFetch, sleep: async () => undefined },
+        },
+      );
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(result.relevant).toBe(true);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
 });
 
 describe('extract.ts (structured extraction + deterministic guardrails)', () => {

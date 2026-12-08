@@ -2,7 +2,7 @@ import { logJson } from '../api/http';
 import { getSnapshots, replaceSnapshots, type SnapshotSectionInput } from '../db/ingestRepo';
 import { fetchText, type FetchTextOptions } from '../ingest/fetchText';
 import { decodeEntities } from './text';
-import type { CollectResult, Collector, Env, RawItem, SourceConfig } from './types';
+import type { CollectOptions, CollectResult, Collector, Env, RawItem, SourceConfig } from './types';
 
 const IGNORED_SELECTOR = 'nav, footer, script, style, aside';
 const HEADING_TAG_RE = /^h[1-6]$/i;
@@ -252,13 +252,29 @@ export function diffSections(
   return { items, removed };
 }
 
+function sliceHtmlByMarkers(html: string, markers?: FetchTextOptions): string {
+  if (!markers?.start || !markers.end) {
+    return html;
+  }
+  const startIdx = html.indexOf(markers.start);
+  if (startIdx === -1) {
+    return html;
+  }
+  const endIdx = html.indexOf(markers.end, startIdx + markers.start.length);
+  if (endIdx === -1) {
+    return html;
+  }
+  return html.slice(startIdx, endIdx + markers.end.length);
+}
+
 /**
  * HTML section-level diff collector.
- * Fetches configured HTML region, extracts sections, guards against broken pages,
- * diffs against D1 snapshots, and defers snapshot persistence to `commit()`.
+ * Fetches configured HTML region (or uses trusted pre-fetched HTML when provided),
+ * extracts sections, guards against broken pages, diffs against D1 snapshots,
+ * and defers snapshot persistence to `commit()`.
  */
 export class HtmlDiffCollector implements Collector {
-  async collect(source: SourceConfig, env: Env): Promise<CollectResult> {
+  async collect(source: SourceConfig, env: Env, options?: CollectOptions): Promise<CollectResult> {
     if (source.kind !== 'html_diff') {
       throw new Error(
         `HtmlDiffCollector requires source.kind === "html_diff", got "${source.kind}" for source "${source.id}"`,
@@ -269,7 +285,10 @@ export class HtmlDiffCollector implements Collector {
       ? { start: `<${source.selector}`, end: `</${source.selector}>` }
       : undefined;
 
-    const html = await fetchText(source.url, markers);
+    const html =
+      options?.prefetchedBody !== undefined
+        ? sliceHtmlByMarkers(options.prefetchedBody, markers)
+        : await fetchText(source.url, markers);
     const [sections, previous] = await Promise.all([
       extractSections(html, source.selector, source.section_by),
       getSnapshots(env.DB, source.id),

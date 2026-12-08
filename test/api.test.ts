@@ -298,10 +298,11 @@ describe('HTTP REST API (Cloudflare Workers + D1 integration)', () => {
     });
 
     try {
-      await worker.scheduled?.(controller, { ...env, GEMINI_API_KEY: undefined }, ctx);
+      const isolatedEnv = { ...env, SELF: undefined };
+      await worker.scheduled?.(controller, { ...isolatedEnv, GEMINI_API_KEY: undefined }, ctx);
       expect(fetchSpy).not.toHaveBeenCalled();
 
-      await worker.scheduled?.(controller, env, ctx);
+      await worker.scheduled?.(controller, isolatedEnv, ctx);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     } finally {
       fetchSpy.mockRestore();

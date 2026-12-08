@@ -1,7 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { fetchText } from '../ingest/fetchText';
 import { decodeEntities, htmlToText } from './text';
-import type { CollectResult, Collector, Env, RawItem, SourceConfig } from './types';
+import type { CollectOptions, CollectResult, Collector, Env, RawItem, SourceConfig } from './types';
 
 const FEED_MAX_BYTES = 64 * 1024;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -251,12 +251,15 @@ export function parseFeed(xml: string, sourceId: string, now: Date): RawItem[] {
  * RSS 2.0 and Atom collector with 64 KB streaming cap and mid-stream XML trimming.
  */
 export class RssCollector implements Collector {
-  async collect(source: SourceConfig, _env: Env): Promise<CollectResult> {
+  async collect(source: SourceConfig, _env: Env, options?: CollectOptions): Promise<CollectResult> {
     if (source.kind !== 'rss') {
       throw new Error(`RssCollector only supports kind "rss", got "${source.kind}"`);
     }
 
-    const text = await fetchText(source.url, { maxBytes: FEED_MAX_BYTES });
+    const text =
+      options?.prefetchedBody !== undefined
+        ? options.prefetchedBody
+        : await fetchText(source.url, { maxBytes: FEED_MAX_BYTES });
     const items = parseFeed(trimFeed(text), source.id, new Date());
     return { items };
   }

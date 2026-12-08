@@ -66,12 +66,12 @@ Không chờ B: mock API theo `docs/api-contract.md`.
 
 ## Mốc ghép
 
-| Mốc | Ai ghép | Kết quả dùng được |
-| --- | --- | --- |
-| M0 | A + B | Item thật trong D1 được classify thành event |
-| M1 | B + C | Web App hiện event thật trong Lark |
-| M2 | A + B + C | Cảnh báo và digest Lark từ dữ liệu thật |
-| M3 | A + B | Nguồn cộng đồng + trending |
+| Mốc | Ai ghép   | Kết quả dùng được                            |
+| --- | --------- | -------------------------------------------- |
+| M0  | A + B     | Item thật trong D1 được classify thành event |
+| M1  | B + C     | Web App hiện event thật trong Lark           |
+| M2  | A + B + C | Cảnh báo và digest Lark từ dữ liệu thật      |
+| M3  | A + B     | Nguồn cộng đồng + trending                   |
 
 Để ghép thật cần D1 staging dùng chung (`wrangler d1 create`).
 
@@ -90,6 +90,6 @@ Không chờ B: mock API theo `docs/api-contract.md`.
 
 - [ ] Ai làm card cảnh báo và digest ngày trên Lark: B (đã có dữ liệu) hay C?
 - [ ] Frontend chạy ở đâu (domain cho CORS), auth bằng token hay Cloudflare
-  Access? (B hỏi C theo contract.)
+      Access? (B hỏi C theo contract.)
 - [ ] B thêm endpoint `POST /api/admin/crawl?source=<id>` vào contract (đã
-  đồng ý, D8).
+      đồng ý, D8).

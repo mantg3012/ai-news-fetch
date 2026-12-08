@@ -76,7 +76,7 @@ export const extractOutputSchema = z.object({
     .string()
     .trim()
     .min(5)
-    .max(160)
+    .max(300)
     .describe(
       'Concise Vietnamese headline (10-140 chars) naming the store/platform and the key policy change. Preserve technical terms like targetSdk, API 35, PrivacyInfo.xcprivacy.',
     ),
@@ -84,7 +84,7 @@ export const extractOutputSchema = z.object({
     .string()
     .trim()
     .min(10)
-    .max(800)
+    .max(2_000)
     .describe(
       'Clear 1-3 sentence Vietnamese summary for mobile app engineering/PM teams covering what changed, who is affected, deadline (if official), and required action.',
     ),
@@ -92,7 +92,7 @@ export const extractOutputSchema = z.object({
     .string()
     .trim()
     .min(5)
-    .max(600)
+    .max(1_500)
     .describe(
       'Exact verbatim quote copied character-for-character from the provided item body (or title if body is absent) proving the change. Do NOT paraphrase, translate, or alter punctuation.',
     ),

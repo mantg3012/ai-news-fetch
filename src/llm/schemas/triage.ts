@@ -13,7 +13,7 @@ export const triageOutputSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .max(300)
+    .max(600)
     .describe('Concise one-sentence explanation for the relevance decision.'),
 });
 

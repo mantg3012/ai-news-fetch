@@ -71,16 +71,17 @@ Hai tầng giao tiếp qua cùng database Cloudflare D1 theo schema `src/db/migr
 
 ### Danh sách Endpoints
 
-| Method  | Path                             | Auth            | Mục đích                                                                         |
-| ------- | -------------------------------- | --------------- | -------------------------------------------------------------------------------- |
-| `GET`   | `/health` hoặc `/api/health`     | Public (nội bộ) | Trạng thái từng nguồn crawl từ bảng `sources`                                    |
-| `GET`   | `/api/events`                    | FE              | Danh sách policy events (có filter, sort, pagination)                            |
-| `GET`   | `/api/events/:id`                | FE              | Chi tiết event + mảng `items` gốc (bằng chứng) + `impacts` theo app              |
-| `PATCH` | `/api/events/:id`                | FE / Admin      | Cập nhật trạng thái event hoặc ghi nhận feedback                                 |
-| `GET`   | `/api/items`                     | FE / Debug      | Xem raw items & trạng thái triage (`pending`, `relevant`, `irrelevant`, `error`) |
-| `GET`   | `/api/apps`                      | FE              | Danh sách hồ sơ app từ bảng `apps`                                               |
-| `GET`   | `/api/apps/:packageName/impacts` | FE              | Danh sách event ảnh hưởng tới một app cụ thể                                     |
-| `POST`  | `/api/admin/classify`            | `X-Admin-Token` | Chạy tay 1 batch AI classify (`limit` 1..10, hỗ trợ `dryRun`)                    |
+| Method  | Path                             | Auth            | Mục đích                                                                          |
+| ------- | -------------------------------- | --------------- | --------------------------------------------------------------------------------- |
+| `GET`   | `/health` hoặc `/api/health`     | Public (nội bộ) | Trạng thái từng nguồn crawl từ bảng `sources`                                     |
+| `GET`   | `/api/events`                    | FE              | Danh sách policy events (có filter, sort, pagination)                             |
+| `GET`   | `/api/events/:id`                | FE              | Chi tiết event + mảng `items` gốc (bằng chứng) + `impacts` theo app               |
+| `PATCH` | `/api/events/:id`                | FE / Admin      | Cập nhật trạng thái event hoặc ghi nhận feedback                                  |
+| `GET`   | `/api/items`                     | FE / Debug      | Xem raw items & trạng thái triage (`pending`, `relevant`, `irrelevant`, `error`)  |
+| `GET`   | `/api/apps`                      | FE              | Danh sách hồ sơ app từ bảng `apps`                                                |
+| `GET`   | `/api/apps/:packageName/impacts` | FE              | Danh sách event ảnh hưởng tới một app cụ thể                                      |
+| `POST`  | `/api/admin/classify`            | `X-Admin-Token` | Chạy tay 1 batch AI classify (`limit` 1..10, hỗ trợ `dryRun`)                     |
+| `POST`  | `/api/admin/crawl?source=<id>`   | `X-Admin-Token` | Chạy crawl 1 nguồn (hỗ trợ body `{ "html" }` cho runner ngoài như GitHub Actions) |
 
 ---
 
@@ -182,6 +183,31 @@ Response:
         "error": null
       }
     ]
+  }
+}
+```
+
+#### `POST /api/admin/crawl?source=<id>`
+
+Header bắt buộc: `X-Admin-Token: <ADMIN_TOKEN>`.
+
+Request body (tùy chọn — bỏ trống để Worker tự fetch URL nguồn; truyền `{ "html": "..." }` khi push từ runner ngoài như GitHub Actions cho các host chặn IP Cloudflare bằng HTTP 429):
+
+```json
+{
+  "html": "<article>...</article>"
+}
+```
+
+Response:
+
+```json
+{
+  "data": {
+    "sourceId": "play_policy_deadlines",
+    "inserted": 2,
+    "duplicates": 0,
+    "error": null
   }
 }
 ```

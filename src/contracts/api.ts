@@ -17,6 +17,7 @@ export const API_ENDPOINTS = {
   listApps: 'GET /api/apps',
   getAppImpacts: 'GET /api/apps/:packageName/impacts',
   adminClassify: 'POST /api/admin/classify',
+  adminCrawl: 'POST /api/admin/crawl',
 } as const;
 
 export const MAX_CLASSIFY_BATCH_SIZE = 10;
@@ -341,3 +342,29 @@ export const classifyBatchResponseSchema = z.object({
   }),
 });
 export type ClassifyBatchResponse = z.infer<typeof classifyBatchResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Admin Crawl Trigger API: POST /api/admin/crawl?source=<id> (X-Admin-Token)
+// ---------------------------------------------------------------------------
+
+export const crawlRequestBodySchema = z.object({
+  /**
+   * Optional pre-fetched HTML or RSS/Atom XML payload pushed by a trusted external runner
+   * (e.g. GitHub Actions fallback for hosts that return HTTP 429 to Cloudflare Workers IPs).
+   */
+  html: z.string().min(1).optional(),
+});
+export type CrawlRequestBody = z.infer<typeof crawlRequestBodySchema>;
+
+export const crawlRunResultSchema = z.object({
+  sourceId: z.string().min(1),
+  inserted: z.number().int().min(0),
+  duplicates: z.number().int().min(0),
+  error: z.string().nullable(),
+});
+export type CrawlRunResultDto = z.infer<typeof crawlRunResultSchema>;
+
+export const crawlRunResponseSchema = z.object({
+  data: crawlRunResultSchema,
+});
+export type CrawlRunResponse = z.infer<typeof crawlRunResponseSchema>;

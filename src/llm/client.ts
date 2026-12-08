@@ -286,11 +286,15 @@ function parseRetryAfterMs(headerValue: string | null): number | null {
   if (!headerValue) {
     return null;
   }
-  const seconds = Number(headerValue.trim());
+  const trimmed = headerValue.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const seconds = Number(trimmed);
   if (Number.isFinite(seconds) && seconds >= 0) {
     return Math.min(Math.round(seconds * 1_000), MAX_RETRY_AFTER_MS);
   }
-  const dateMs = Date.parse(headerValue);
+  const dateMs = Date.parse(trimmed);
   if (Number.isFinite(dateMs)) {
     const delta = dateMs - Date.now();
     return delta > 0 ? Math.min(delta, MAX_RETRY_AFTER_MS) : 0;
@@ -455,55 +459,80 @@ export async function callStructuredLlmWithMeta<TSchema extends z.ZodType>(
         controller.abort();
       }, timeoutMs);
 
-      let response: Response;
+      let rawResponseText: string;
       try {
-        response = await fetchImpl(endpointUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
-          },
-          body: serializedPayload,
-          signal: controller.signal,
-        });
-      } catch (fetchError: unknown) {
-        if (isAbortError(fetchError)) {
+        let response: Response;
+        try {
+          response = await fetchImpl(endpointUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: serializedPayload,
+            signal: controller.signal,
+          });
+        } catch (fetchError: unknown) {
+          if (isAbortError(fetchError)) {
+            throw new LlmError({
+              code: 'TIMEOUT',
+              message: `Gemini request timed out after ${timeoutMs}ms`,
+              retryable: true,
+              attempts: attempt,
+              cause: fetchError,
+            });
+          }
           throw new LlmError({
-            code: 'TIMEOUT',
-            message: `Gemini request timed out after ${timeoutMs}ms`,
+            code: 'NETWORK_ERROR',
+            message:
+              fetchError instanceof Error
+                ? `Gemini network error: ${fetchError.message}`
+                : 'Gemini network error',
             retryable: true,
             attempts: attempt,
             cause: fetchError,
           });
         }
-        throw new LlmError({
-          code: 'NETWORK_ERROR',
-          message:
-            fetchError instanceof Error
-              ? `Gemini network error: ${fetchError.message}`
-              : 'Gemini network error',
-          retryable: true,
-          attempts: attempt,
-          cause: fetchError,
-        });
+
+        if (!response.ok) {
+          const rawErrorBody = await response.text();
+          retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
+          const summary = summarizeHttpErrorBody(rawErrorBody);
+          throw new LlmError({
+            code: 'HTTP_ERROR',
+            message: `Gemini API HTTP ${response.status}: ${summary}`,
+            status: response.status,
+            retryable: isRetryableStatus(response.status),
+            attempts: attempt,
+          });
+        }
+
+        try {
+          rawResponseText = await response.text();
+        } catch (bodyError: unknown) {
+          if (isAbortError(bodyError)) {
+            throw new LlmError({
+              code: 'TIMEOUT',
+              message: `Gemini response body timed out after ${timeoutMs}ms`,
+              retryable: true,
+              attempts: attempt,
+              cause: bodyError,
+            });
+          }
+          throw new LlmError({
+            code: 'NETWORK_ERROR',
+            message:
+              bodyError instanceof Error
+                ? `Gemini response read error: ${bodyError.message}`
+                : 'Gemini response read error',
+            retryable: true,
+            attempts: attempt,
+            cause: bodyError,
+          });
+        }
       } finally {
         clearTimeout(timeoutHandle);
       }
-
-      if (!response.ok) {
-        const rawErrorBody = await response.text();
-        retryAfterMs = parseRetryAfterMs(response.headers.get('Retry-After'));
-        const summary = summarizeHttpErrorBody(rawErrorBody);
-        throw new LlmError({
-          code: 'HTTP_ERROR',
-          message: `Gemini API HTTP ${response.status}: ${summary}`,
-          status: response.status,
-          retryable: isRetryableStatus(response.status),
-          attempts: attempt,
-        });
-      }
-
-      const rawResponseText = await response.text();
       let rawEnvelope: unknown;
       try {
         rawEnvelope = JSON.parse(rawResponseText);

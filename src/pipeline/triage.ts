@@ -48,6 +48,15 @@ function matchesIncludeTerm(lowerText: string, rawTerm: string): boolean {
   return term.length > 0 && lowerText.includes(term);
 }
 
+export interface KeywordRuleOptions {
+  /**
+   * True when `html_diff` detected an actual modification (`diff_before` non-empty) on a monitored
+   * policy page, so edits (e.g. Xcode/SDK minimum version bumps) reach LLM triage even without
+   * literal `keywords.yaml` include hits.
+   */
+  hasDiffBefore?: boolean;
+}
+
 /**
  * Deterministic rule-first filter evaluated directly on item `title + body` against
  * `config/keywords.yaml` (never blindly trusting Crawler's `items.keyword_hits`).
@@ -56,6 +65,7 @@ export function evaluateKeywordRules(
   title: string | null,
   body: string | null,
   keywords: KeywordsConfig,
+  options: KeywordRuleOptions = {},
 ): KeywordRuleEvaluation {
   const trimmedBody = (body ?? '').trim();
   if (trimmedBody.length === 0) {
@@ -81,7 +91,7 @@ export function evaluateKeywordRules(
   }
 
   const matchedInclude = keywords.include.filter((term) => matchesIncludeTerm(lowerCombined, term));
-  if (keywords.include.length > 0 && matchedInclude.length === 0) {
+  if (keywords.include.length > 0 && matchedInclude.length === 0 && !options.hasDiffBefore) {
     return {
       passed: false,
       matchedInclude: [],
@@ -143,7 +153,8 @@ export async function triageItem(
   env: Env,
   options: TriageItemOptions = {},
 ): Promise<TriageResult> {
-  const ruleEval = evaluateKeywordRules(item.title, item.body, keywords);
+  const hasDiffBefore = Boolean(item.diffBefore && item.diffBefore.trim().length > 0);
+  const ruleEval = evaluateKeywordRules(item.title, item.body, keywords, { hasDiffBefore });
   if (!ruleEval.passed) {
     return {
       relevant: false,

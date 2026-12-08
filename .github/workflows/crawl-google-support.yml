@@ -1,0 +1,51 @@
+name: Crawl Google Support Sources
+
+on:
+  schedule:
+    # Offset by 15 minutes from Cloudflare Worker's `0 */12 * * *` cron
+    - cron: '15 */12 * * *'
+  workflow_dispatch:
+    inputs:
+      source_ids:
+        description: 'Comma-separated source IDs (defaults to play_policy_deadlines,play_console_announcements)'
+        required: false
+        default: 'play_policy_deadlines,play_console_announcements'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crawl-google-support
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Crawl Google Support pages and push to Worker
+        env:
+          WORKER_URL: ${{ secrets.WORKER_URL }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          SOURCE_IDS: ${{ inputs.source_ids || 'play_policy_deadlines,play_console_announcements' }}
+        run: |
+          if [ -z "$WORKER_URL" ] || [ -z "$ADMIN_TOKEN" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Missing WORKER_URL or ADMIN_TOKEN repository secrets."
+              exit 1
+            fi
+            echo "Skipping scheduled external crawl: WORKER_URL or ADMIN_TOKEN secrets not configured yet."
+            exit 0
+          fi
+          node scripts/crawl-google-support.mjs

@@ -23,10 +23,15 @@ Agent không tự làm các mục ở đây; người trong team chọn.
   File: `src/collectors/htmlDiff.ts`, `src/ingest/dispatch.ts`.
 - Google trả 429 cho trang support.google.com khi gọi từ Cloudflare:
   `play_console_announcements` lỗi cả 2 lần, `play_policy_deadlines` lỗi ở lần
-  2 (cách nhau vài phút, mỗi lần đã retry 2 lần). Ở local không bị. Để lại vì
-  cần chọn: giãn lịch, bỏ retry khi 429, hoặc chạy 2 trang này bằng GitHub
-  Actions (`docs/crawl-plan.md` mục 5). File: `src/ingest/fetchText.ts`,
-  `config/sources.yaml`.
+  2 (cách nhau vài phút, mỗi lần đã retry 2 lần). Ở local không bị. Đã xử lý ở
+  nhánh `feat/be-connect`: (1) `dispatchCron` tuần tự hoá request cùng domain
+  kèm delay 2s; (2) `fetchText` ngừng retry khi 429 không có `Retry-After <= 10s`;
+  (3) `POST /api/admin/crawl` hỗ trợ push `{ "html" }` + workflow
+  `.github/workflows/crawl-google-support.yml` + `EXTERNAL_CRAWL_SOURCES`.
+  Còn lại phía ops: nạp 2 repo secrets `WORKER_URL` & `ADMIN_TOKEN` trên GitHub
+  và bỏ comment `EXTERNAL_CRAWL_SOURCES` trong `wrangler.toml` nếu IP Cloudflare
+  vẫn tiếp tục bị Google 429. File: `src/ingest/fetchText.ts`,
+  `src/ingest/dispatch.ts`, `.github/workflows/crawl-google-support.yml`.
 - Apple: 3 nguồn 403 ở `wrangler dev` nhưng chạy được từ staging
   (`apple_dev_news` ghi 5 item). Theo dõi thêm vài ngày qua health. File:
   `config/sources.yaml`.

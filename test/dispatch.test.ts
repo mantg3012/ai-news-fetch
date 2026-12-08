@@ -347,7 +347,7 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
     };
 
     // 12-hour cron dispatches exact 5 html_diff sources
-    await dispatchCron('0 */12 * * *', envWithSelf);
+    await dispatchCron('0 */12 * * *', envWithSelf, { sameHostDelayMs: 0 });
     expect(recordedCalls).toHaveLength(5);
 
     const dispatchedIds = recordedCalls
@@ -367,7 +367,7 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
 
     // Digest cron ('0 2 * * 1-5') dispatches 0 sources
     recordedCalls.length = 0;
-    await dispatchCron('0 2 * * 1-5', envWithSelf);
+    await dispatchCron('0 2 * * 1-5', envWithSelf, { sameHostDelayMs: 0 });
     expect(recordedCalls).toHaveLength(0);
 
     // Missing SELF logs an error and does not throw
@@ -377,11 +377,151 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
       ADMIN_TOKEN: TEST_ADMIN_TOKEN,
       SELF: undefined,
     };
-    await expect(dispatchCron('0 */12 * * *', envWithoutSelf)).resolves.toBeUndefined();
+    await expect(
+      dispatchCron('0 */12 * * *', envWithoutSelf, { sameHostDelayMs: 0 }),
+    ).resolves.toBeUndefined();
     const errorLogs = logSpy.mock.calls
       .map((call) => JSON.parse(String(call[0])) as { level: string; step: string; msg: string })
       .filter((entry) => entry.level === 'error');
     expect(errorLogs).toHaveLength(1);
     expect(errorLogs[0]?.msg).toContain('SELF');
+  });
+
+  it('AC-5: serializes same-host sources with polite delay and skips EXTERNAL_CRAWL_SOURCES', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    const hostMap: Record<string, string> = {
+      play_policy_deadlines: 'support.google.com',
+      play_console_announcements: 'support.google.com',
+      android_play_policies: 'developer.android.com',
+      apple_review_guidelines: 'developer.apple.com',
+      apple_upcoming_requirements: 'developer.apple.com',
+    };
+    const inFlightByHost = new Map<string, number>();
+    let maxSameHostConcurrency = 0;
+    const sleepCalls: number[] = [];
+
+    const fakeSelf = {
+      fetch: vi.fn(async (input: RequestInfo | URL) => {
+        const sourceId = new URL(getRequestUrl(input)).searchParams.get('source') ?? '';
+        const host = hostMap[sourceId] ?? sourceId;
+        const active = (inFlightByHost.get(host) ?? 0) + 1;
+        inFlightByHost.set(host, active);
+        maxSameHostConcurrency = Math.max(maxSameHostConcurrency, active);
+
+        await new Promise<void>((resolve) => setTimeout(resolve, 15));
+
+        inFlightByHost.set(host, (inFlightByHost.get(host) ?? 1) - 1);
+        return new Response(
+          JSON.stringify({ data: { sourceId, inserted: 0, duplicates: 0, error: null } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    } as unknown as Fetcher;
+
+    await dispatchCron(
+      '0 */12 * * *',
+      { ...env, ADMIN_TOKEN: TEST_ADMIN_TOKEN, SELF: fakeSelf },
+      {
+        sameHostDelayMs: 2_000,
+        sleep: async (ms) => {
+          sleepCalls.push(ms);
+        },
+      },
+    );
+
+    expect(maxSameHostConcurrency).toBe(1);
+    // Two hosts (`support.google.com`, `developer.apple.com`) each have 2 sources -> 2 polite delays
+    expect(sleepCalls).toEqual([2_000, 2_000]);
+
+    // EXTERNAL_CRAWL_SOURCES skips Google Support sources cleanly
+    const dispatchedAfterExternal: string[] = [];
+    const trackingSelf = {
+      fetch: vi.fn(async (input: RequestInfo | URL) => {
+        const sourceId = new URL(getRequestUrl(input)).searchParams.get('source') ?? '';
+        dispatchedAfterExternal.push(sourceId);
+        return new Response(
+          JSON.stringify({ data: { sourceId, inserted: 0, duplicates: 0, error: null } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    } as unknown as Fetcher;
+
+    await dispatchCron(
+      '0 */12 * * *',
+      {
+        ...env,
+        ADMIN_TOKEN: TEST_ADMIN_TOKEN,
+        SELF: trackingSelf,
+        EXTERNAL_CRAWL_SOURCES: 'play_policy_deadlines, play_console_announcements',
+      },
+      { sameHostDelayMs: 0 },
+    );
+    expect(dispatchedAfterExternal.sort()).toEqual([
+      'android_play_policies',
+      'apple_review_guidelines',
+      'apple_upcoming_requirements',
+    ]);
+  });
+
+  it('AC-6: supports OPTIONS CORS preflight and pre-fetched HTML push body without upstream fetch', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const testEnv: Env = {
+      ...env,
+      ADMIN_TOKEN: TEST_ADMIN_TOKEN,
+      ALLOWED_ORIGINS: 'http://localhost:5173',
+    };
+
+    const preflight = await handleCrawlRequest(
+      new Request('https://example.com/api/admin/crawl?source=android_play_policies', {
+        method: 'OPTIONS',
+        headers: { Origin: 'http://localhost:5173' },
+      }),
+      testEnv,
+    );
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173');
+
+    // Invalid JSON body -> 400
+    const badJson = await handleCrawlRequest(
+      new Request('https://example.com/api/admin/crawl?source=android_play_policies', {
+        method: 'POST',
+        headers: { 'X-Admin-Token': TEST_ADMIN_TOKEN, 'Content-Type': 'application/json' },
+        body: '{invalid',
+      }),
+      testEnv,
+    );
+    expect(badJson.status).toBe(400);
+
+    // Push baseline HTML -> 0 items, snapshots saved, 0 upstream fetch calls
+    const pushBaseline = await handleCrawlRequest(
+      new Request('https://example.com/api/admin/crawl?source=android_play_policies', {
+        method: 'POST',
+        headers: { 'X-Admin-Token': TEST_ADMIN_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ html: androidPlayPoliciesHtml }),
+      }),
+      testEnv,
+    );
+    expect(pushBaseline.status).toBe(200);
+    expect((await pushBaseline.json()) as { data: CrawlRunResult }).toEqual({
+      data: { sourceId: 'android_play_policies', inserted: 0, duplicates: 0, error: null },
+    });
+
+    // Push modified HTML -> 2 items ingested, 0 upstream fetch calls
+    const pushModified = await handleCrawlRequest(
+      new Request('https://example.com/api/admin/crawl?source=android_play_policies', {
+        method: 'POST',
+        headers: { 'X-Admin-Token': TEST_ADMIN_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ html: androidPlayPoliciesModifiedHtml }),
+      }),
+      testEnv,
+    );
+    expect(pushModified.status).toBe(200);
+    expect((await pushModified.json()) as { data: CrawlRunResult }).toEqual({
+      data: { sourceId: 'android_play_policies', inserted: 2, duplicates: 0, error: null },
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

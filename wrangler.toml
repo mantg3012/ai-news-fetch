@@ -17,6 +17,9 @@ ALLOWED_ORIGINS = "http://localhost:3000,http://localhost:5173"
 GEMINI_TRIAGE_MODEL = "gemini-3.5-flash-lite"
 GEMINI_EXTRACT_MODEL = "gemini-4-hydrogen"
 GEMINI_EXTRACT_FALLBACK_MODEL = "gemini-3.8-flash"
+# Uncomment after enabling .github/workflows/crawl-google-support.yml (WORKER_URL + ADMIN_TOKEN secrets)
+# so Cloudflare cron skips support.google.com sources crawled via GitHub Actions:
+# EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements"
 
 [observability]
 enabled = true

@@ -17,6 +17,12 @@ export interface Env {
   GEMINI_EXTRACT_MODEL?: string;
   GEMINI_EXTRACT_FALLBACK_MODEL?: string;
 
+  /**
+   * Optional comma-separated source IDs crawled externally (e.g. GitHub Actions pushing pre-fetched
+   * HTML to `POST /api/admin/crawl?source=<id>`), skipped by Cloudflare Worker cron dispatch.
+   */
+  EXTERNAL_CRAWL_SOURCES?: string;
+
   /** Phase 0 secrets (configured via `wrangler secret put` or local `.dev.vars`). */
   LARK_APP_ID?: string;
   LARK_APP_SECRET?: string;
