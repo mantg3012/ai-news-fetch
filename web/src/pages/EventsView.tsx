@@ -5,7 +5,6 @@ import {
   ChevronRight,
   RotateCcw,
   Search,
-  ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
 import { useRef } from 'react';
@@ -13,7 +12,6 @@ import { PlatformBadge, SeverityPill, StatusBadge, TrustBadge } from '../compone
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews';
 import { useAnimatedCounter, useStagedEntrance } from '../hooks/useGsapAnimations';
 import type {
-  AppDto,
   EventSort,
   EventStatus,
   EventSummaryDto,
@@ -72,7 +70,6 @@ function KpiStatCard({
 export function EventsView({
   events,
   pagination,
-  apps,
   query,
   isLoading,
   error,
@@ -83,7 +80,6 @@ export function EventsView({
 }: {
   events: EventSummaryDto[];
   pagination: PaginationMeta;
-  apps: AppDto[];
   query: ListEventsQuery;
   isLoading: boolean;
   error: string | null;
@@ -101,16 +97,11 @@ export function EventsView({
   const officialDeadlineCount = events.filter(
     (e) => e.hasOfficial && e.effectiveDate !== null,
   ).length;
-  const directAppsSum = events.reduce((acc, e) => acc + e.directImpactCount, 0);
-  const trendingCount = events.filter((e) => e.corroboration >= 2).length;
+  const highSeverityCount = events.filter((e) => e.severity >= 60).length;
+  const officialCount = events.filter((e) => e.hasOfficial).length;
 
   const hasActiveFilters = Boolean(
-    query.q ||
-    query.platform ||
-    query.status ||
-    query.type ||
-    query.minSeverity !== undefined ||
-    query.packageName,
+    query.q || query.platform || query.status || query.type || query.minSeverity !== undefined,
   );
 
   return (
@@ -124,8 +115,8 @@ export function EventsView({
             Radar chính sách Store
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Theo dõi thay đổi Google Play &amp; App Store, đánh giá mức ảnh hưởng theo từng ứng
-            dụng.
+            Theo dõi cập nhật chính sách, deadline và tín hiệu kiểm duyệt mới nhất từ Google Play
+            &amp; App Store.
           </p>
         </div>
         <span className="text-xs font-medium text-[var(--color-text-muted)] tabular-nums">
@@ -151,21 +142,21 @@ export function EventsView({
           accent="primary"
         />
         <KpiStatCard
-          label="Lượt app ảnh hưởng"
-          value={directAppsSum}
-          hint="Tác động trực tiếp cần sửa"
+          label="Mức độ cao (60+)"
+          value={highSeverityCount}
+          hint="Sự kiện ưu tiên rà soát sớm"
           accent="amber"
         />
         <KpiStatCard
-          label="Tín hiệu đa nguồn"
-          value={trendingCount}
-          hint="Được xác nhận từ >= 2 nguồn"
+          label="Nguồn chính thức"
+          value={officialCount}
+          hint="Xác thực từ kênh Google / Apple"
           accent="neutral"
         />
       </section>
 
       <section data-gsap-enter aria-label="Bộ lọc sự kiện" className="surface-card rounded-xl p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2">
             <label
               htmlFor="events-search"
@@ -270,30 +261,6 @@ export function EventsView({
 
           <div>
             <label
-              htmlFor="events-app"
-              className="block text-xs font-medium text-[var(--color-text-secondary)]"
-            >
-              Ứng dụng bị ảnh hưởng
-            </label>
-            <select
-              id="events-app"
-              value={query.packageName ?? ''}
-              onChange={(e) =>
-                onQueryChange({ packageName: e.target.value || undefined, offset: 0 })
-              }
-              className="mt-1 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-base text-[var(--color-text-primary)] sm:text-sm"
-            >
-              <option value="">Mọi ứng dụng</option>
-              {apps.map((app) => (
-                <option key={app.packageName} value={app.packageName}>
-                  {app.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
               htmlFor="events-severity"
               className="block text-xs font-medium text-[var(--color-text-secondary)]"
             >
@@ -317,7 +284,7 @@ export function EventsView({
             </select>
           </div>
 
-          <div className="flex items-end gap-2">
+          <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-2">
             <div className="flex-1">
               <label
                 htmlFor="events-sort"
@@ -420,13 +387,6 @@ export function EventsView({
                           <span className="inline-flex items-center gap-1">
                             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Chưa có hạn chính thức</span>
-                          </span>
-                        )}
-
-                        {evt.directImpactCount > 0 && (
-                          <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-critical-text)] tabular-nums">
-                            <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{evt.directImpactCount} app ảnh hưởng trực tiếp</span>
                           </span>
                         )}
                       </div>

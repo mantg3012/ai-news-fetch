@@ -1,4 +1,11 @@
-import { Activity, AlertTriangle, CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  PauseCircle,
+  RefreshCw,
+} from 'lucide-react';
 import { useRef } from 'react';
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews';
 import { PlatformBadge, TrustBadge } from '../components/StatusBadges';
@@ -20,8 +27,11 @@ export function HealthView({
   const viewRef = useRef<HTMLDivElement>(null);
   useStagedEntrance(viewRef, 'health-view');
 
-  const healthyCount = health?.sources.filter((s) => s.consecutiveFailures === 0).length ?? 0;
-  const failingCount = health?.sources.filter((s) => s.consecutiveFailures > 0).length ?? 0;
+  const healthyCount =
+    health?.sources.filter((s) => s.enabled && s.consecutiveFailures === 0).length ?? 0;
+  const failingCount =
+    health?.sources.filter((s) => s.enabled && s.consecutiveFailures > 0).length ?? 0;
+  const pausedCount = health?.sources.filter((s) => !s.enabled).length ?? 0;
 
   return (
     <div ref={viewRef} className="space-y-5">
@@ -34,7 +44,7 @@ export function HealthView({
             Tình trạng nguồn thu thập
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Giám sát tiến trình crawl từ Google Play &amp; Apple Developer theo thời gian thực.
+            Giám sát tiến trình crawl từ nguồn chính thức, báo công nghệ và diễn đàn cộng đồng.
           </p>
         </div>
         <button
@@ -90,18 +100,34 @@ export function HealthView({
             <div className="flex items-center gap-4 text-xs font-medium tabular-nums">
               <span className="text-[var(--color-resolved-text)]">{healthyCount} ổn định</span>
               <span className="text-[var(--color-high-text)]">{failingCount} đang lỗi</span>
+              {pausedCount > 0 && (
+                <span className="text-[var(--color-text-muted)]">{pausedCount} tạm tắt</span>
+              )}
             </div>
           </section>
 
           <section data-gsap-enter className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             {health.sources.map((src) => {
-              const isFailing = src.consecutiveFailures > 0;
+              const isPaused = !src.enabled;
+              const isFailing = src.enabled && src.consecutiveFailures > 0;
               return (
                 <article key={src.id} className="surface-card rounded-xl p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        {isFailing ? (
+                        {isPaused ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold"
+                            style={{
+                              backgroundColor: 'var(--color-neutral-bg)',
+                              borderColor: 'var(--color-neutral-border)',
+                              color: 'var(--color-neutral-text)',
+                            }}
+                          >
+                            <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Tạm tắt</span>
+                          </span>
+                        ) : isFailing ? (
                           <span
                             className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums"
                             style={{

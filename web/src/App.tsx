@@ -1,17 +1,15 @@
 import gsap from 'gsap';
-import { Activity, AppWindow, Bot, FileText, Moon, Radar, ShieldAlert, Sun } from 'lucide-react';
+import { Activity, Bot, FileText, Moon, Radar, ShieldAlert, Sun } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EventDetailDrawer } from './components/EventDetailDrawer';
 import { ToastRegion, type ToastMessage } from './components/StateViews';
 import { useTheme } from './hooks/useTheme';
-import { AppsView } from './pages/AppsView';
 import { EventsView } from './pages/EventsView';
 import { HealthView } from './pages/HealthView';
 import { ItemsView } from './pages/ItemsView';
 import { LarkPreviewView } from './pages/LarkPreviewView';
 import { apiClient, isLarkWebView } from './services/apiClient';
 import type {
-  AppDto,
   EventDetailDto,
   EventSummaryDto,
   HealthResponse,
@@ -20,7 +18,7 @@ import type {
   PatchEventBody,
 } from './types/api';
 
-type NavTab = 'events' | 'apps' | 'items' | 'health' | 'lark';
+type NavTab = 'events' | 'items' | 'health' | 'lark';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -29,7 +27,6 @@ const NAV_ITEMS: Array<{
   icon: typeof ShieldAlert;
 }> = [
   { id: 'events', label: 'Sự kiện', shortLabel: 'Sự kiện', icon: ShieldAlert },
-  { id: 'apps', label: 'Ứng dụng', shortLabel: 'Apps', icon: AppWindow },
   { id: 'items', label: 'Tin gốc', shortLabel: 'Tin gốc', icon: FileText },
   { id: 'health', label: 'Nguồn crawl', shortLabel: 'Nguồn', icon: Activity },
   { id: 'lark', label: 'Lark Bot', shortLabel: 'Lark Bot', icon: Bot },
@@ -61,11 +58,6 @@ export function App() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventsReloadTick, setEventsReloadTick] = useState(0);
-
-  const [apps, setApps] = useState<AppDto[]>([]);
-  const [appsLoading, setAppsLoading] = useState(true);
-  const [appsError, setAppsError] = useState<string | null>(null);
-  const [appsReloadTick, setAppsReloadTick] = useState(0);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
@@ -146,28 +138,6 @@ export function App() {
       cancelled = true;
     };
   }, [query, eventsReloadTick]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setAppsLoading(true);
-    setAppsError(null);
-    apiClient
-      .listApps()
-      .then((res) => {
-        if (!cancelled) setApps(res);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setAppsError(err instanceof Error ? err.message : 'Lỗi tải danh sách ứng dụng');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setAppsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [appsReloadTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -362,7 +332,6 @@ export function App() {
             <EventsView
               events={events}
               pagination={pagination}
-              apps={apps}
               query={query}
               isLoading={eventsLoading}
               error={eventsError}
@@ -370,16 +339,6 @@ export function App() {
               onResetFilters={() => setQuery({ sort: 'last_seen', limit: 20, offset: 0 })}
               onSelectEvent={handleOpenEvent}
               onRetry={() => setEventsReloadTick((v) => v + 1)}
-            />
-          )}
-
-          {activeTab === 'apps' && (
-            <AppsView
-              apps={apps}
-              isLoadingApps={appsLoading}
-              appsError={appsError}
-              onRetryApps={() => setAppsReloadTick((v) => v + 1)}
-              onOpenEvent={handleOpenEvent}
             />
           )}
 
@@ -405,7 +364,7 @@ export function App() {
         aria-label="Điều hướng di động"
         className="fixed right-0 bottom-0 left-0 z-30 border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-4">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

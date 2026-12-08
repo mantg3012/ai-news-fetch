@@ -19,7 +19,7 @@ import {
   formatHcmDateTime,
   formatRelativeDeadline,
 } from '../utils/format';
-import { ImpactBadge, PlatformBadge, SeverityPill, StatusBadge, TrustBadge } from './StatusBadges';
+import { PlatformBadge, SeverityPill, StatusBadge, TrustBadge } from './StatusBadges';
 import { ErrorState, ListSkeleton } from './StateViews';
 
 const STATUS_OPTIONS: EventStatus[] = [
@@ -233,87 +233,48 @@ export function EventDetailDrawer({
                 </div>
               </section>
 
-              {detail.affects && (
-                <section aria-label="Phạm vi kỹ thuật bị ảnh hưởng">
-                  <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-                    Phạm vi kỹ thuật áp dụng
-                  </h3>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {detail.affects.target_api !== null && (
-                      <span className="font-mono-code rounded-md border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-1 text-xs text-[var(--color-info-text)]">
-                        targetSdk &ge; {detail.affects.target_api}
-                      </span>
-                    )}
-                    {detail.affects.permissions.map((perm) => (
-                      <span
-                        key={perm}
-                        className="font-mono-code rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-secondary)]"
-                      >
-                        {perm}
-                      </span>
-                    ))}
-                    {detail.affects.sdks.map((sdk) => (
-                      <span
-                        key={sdk}
-                        className="font-mono-code rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-secondary)]"
-                      >
-                        {sdk}
-                      </span>
-                    ))}
-                    {detail.affects.app_categories.map((cat) => (
-                      <span
-                        key={cat}
-                        className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-secondary)]"
-                      >
-                        Danh mục: {cat}
-                      </span>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              <section aria-label="Ảnh hưởng theo ứng dụng">
-                <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
-                  Ứng dụng bị ảnh hưởng ({detail.impacts.length})
-                </h3>
-                {detail.impacts.length === 0 ? (
-                  <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-                    Chưa ghi nhận ứng dụng nội bộ nào chịu tác động trực tiếp.
-                  </p>
-                ) : (
-                  <ul className="mt-2 space-y-2.5">
-                    {detail.impacts.map((imp) => (
-                      <li
-                        key={imp.packageName}
-                        className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-3.5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <p className="text-sm font-semibold text-[var(--color-text-primary)]">
-                              {imp.appName ?? imp.packageName}
-                            </p>
-                            <p className="font-mono-code text-xs text-[var(--color-text-muted)]">
-                              {imp.packageName}
-                            </p>
-                          </div>
-                          <ImpactBadge impact={imp.impact} />
-                        </div>
-                        {imp.reason && (
-                          <p className="mt-2 text-xs text-[var(--color-text-secondary)]">
-                            <strong>Lý do:</strong> {imp.reason}
-                          </p>
-                        )}
-                        {imp.actionVi && (
-                          <p className="mt-1 text-xs text-[var(--color-accent-text)]">
-                            <strong>Hành động:</strong> {imp.actionVi}
-                            {imp.dueDate ? ` (hạn ${formatHcmDate(imp.dueDate)})` : ''}
-                          </p>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+              {detail.affects &&
+                (detail.affects.target_api !== null ||
+                  detail.affects.permissions.length > 0 ||
+                  detail.affects.sdks.length > 0 ||
+                  detail.affects.app_categories.length > 0) && (
+                  <section aria-label="Phạm vi kỹ thuật áp dụng">
+                    <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
+                      Phạm vi kỹ thuật áp dụng
+                    </h3>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {detail.affects.target_api !== null && (
+                        <span className="font-mono-code rounded-md border border-[var(--color-info-border)] bg-[var(--color-info-bg)] px-2 py-1 text-xs text-[var(--color-info-text)]">
+                          targetSdk &ge; {detail.affects.target_api}
+                        </span>
+                      )}
+                      {detail.affects.permissions.map((perm) => (
+                        <span
+                          key={perm}
+                          className="font-mono-code rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-secondary)]"
+                        >
+                          {perm}
+                        </span>
+                      ))}
+                      {detail.affects.sdks.map((sdk) => (
+                        <span
+                          key={sdk}
+                          className="font-mono-code rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-secondary)]"
+                        >
+                          {sdk}
+                        </span>
+                      ))}
+                      {detail.affects.app_categories.map((cat) => (
+                        <span
+                          key={cat}
+                          className="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-2 py-1 text-xs text-[var(--color-text-secondary)]"
+                        >
+                          Danh mục: {cat}
+                        </span>
+                      ))}
+                    </div>
+                  </section>
                 )}
-              </section>
 
               <section aria-label="Nguồn bằng chứng gốc">
                 <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">

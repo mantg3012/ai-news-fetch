@@ -145,8 +145,8 @@ export function LarkPreviewView({
               2. Gửi Immediate Alert Card (M1)
             </h2>
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              Gửi thẻ cảnh báo kèm mức độ, app bị ảnh hưởng và các nút callback (Đã xem / Tạo task /
-              Không liên quan).
+              Gửi thẻ cảnh báo kèm mức độ nghiêm trọng, tóm tắt chính sách và các nút callback (Đã
+              xem / Không liên quan).
             </p>
             <div className="mt-3">
               <label
