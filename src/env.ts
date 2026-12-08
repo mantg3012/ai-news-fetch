@@ -44,4 +44,9 @@ export interface Env {
   BROWSER?: Fetcher;
   PIPELINE_QUEUE?: Queue;
   VECTORIZE?: VectorizeIndex;
+
+  /** Phase 0/1 Lark callback verification and Web App URL/mode config. */
+  LARK_VERIFICATION_TOKEN?: string;
+  WEB_APP_URL?: string;
+  LARK_WEB_APP_MODE?: 'window' | 'appCenter' | 'sidebar-semi';
 }

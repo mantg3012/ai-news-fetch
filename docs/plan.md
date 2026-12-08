@@ -18,7 +18,7 @@ Nguồn (RSS, trang policy, forum, Reddit)
   → [B] Classify: lấy item có triage_result NULL → triage → extract → cluster → score
                   → D1 items (triage_result, extracted_json, event_id), events, event_impacts
   → [B] API: /api/events, /api/items, /api/apps, /health, /api/admin/*
-  → [C] Frontend: Web App trong Lark gọi API; thông báo Lark
+  → [C] Frontend & Lark: Web App (`web/`) gọi API; Lark Bot (`src/api/larkRouter.ts`, `src/outputs/lark/*`, `src/db/alertRepo.ts`) gửi Digest/Alert Card & nhận callback
 ```
 
 A và B không gọi nhau trực tiếp, không có queue: B tự tìm item mới bằng
@@ -26,7 +26,7 @@ A và B không gọi nhau trực tiếp, không có queue: B tự tìm item mớ
 
 ## Phân công
 
-### A: Crawler, hungle
+### A: Crawler (`hungle`)
 
 Plan chi tiết: `docs/crawl-plan.md`.
 
@@ -42,27 +42,25 @@ Xong khi: cron local ghi được `items` thật từ các nguồn chính thức
 
 ### B: Classify + API
 
-Sở hữu: `src/llm/*`, `src/pipeline/triage|extract|cluster|score.ts`,
-`src/db/eventRepo.ts`, `src/api/*`, `src/contracts/*`,
-`scripts/build-app-profiles.ts`, `config/apps.yaml`, `config/keywords.yaml`,
-migration `0002_classify_metadata.sql`.
+Sở hữu: `src/llm/*`, `src/pipeline/triage|extract|cluster|score|classify.ts`,
+`src/db/repo.ts`, `src/api/http.ts`, `src/api/router.ts`, `src/contracts/*`,
+`scripts/build-app-profiles.ts`, `config/apps.yaml`, `config/keywords.yaml`.
 
 Không chờ A: dùng fixture dạng `CrawlItemRow` nạp vào D1 local.
 
 Xong khi: item thật trong D1 → `events` + `event_impacts` đúng app; các endpoint
 trong contract trả dữ liệu.
 
-### C: Frontend
+### C: Frontend & Lark Bot
 
-Sở hữu: `web/` (Web App mở trong Lark), `src/outputs/lark/*`.
+Hướng dẫn setup chi tiết: `docs/lark-webapp-setup.md`.
 
-1. Tạo Lark app (bot + Web App), xin quyền một lượt. Việc này cần admin duyệt
-   nên **làm đầu tiên**.
-2. Web App: danh sách event, chi tiết event kèm bằng chứng, ảnh hưởng theo app,
-   cập nhật trạng thái (`PATCH /api/events/:id`).
-3. Thông báo Lark: card cảnh báo, digest ngày (xem câu hỏi mở bên dưới).
+Sở hữu: `web/` (Web App mở trong Lark), `src/outputs/lark/*`,
+`src/api/larkRouter.ts`, `src/db/alertRepo.ts`, `test/lark-outputs.test.ts`.
 
-Không chờ B: mock API theo `docs/api-contract.md`.
+1. Tạo Lark app (bot + Web App), xin quyền một lượt (`im:chat`, `im:chat:readonly`, `im:message`, `im:message:send_as_bot`).
+2. Web App (`web/`): danh sách event, chi tiết event kèm bằng chứng, ảnh hưởng theo app, cập nhật trạng thái (`PATCH /api/events/:id`), xem tin gốc, sức khoẻ nguồn và tab preview/gửi Lark Bot.
+3. Thông báo Lark: card cảnh báo tức thì (chống trùng theo `state_fingerprint`), digest ngày, callback nút bấm (`seen` / `irrelevant`).
 
 ## Mốc ghép
 
@@ -73,23 +71,18 @@ Không chờ B: mock API theo `docs/api-contract.md`.
 | M2  | A + B + C | Cảnh báo và digest Lark từ dữ liệu thật      |
 | M3  | A + B     | Nguồn cộng đồng + trending                   |
 
-Để ghép thật cần D1 staging dùng chung (`wrangler d1 create`).
-
 ## Luật để ít conflict
 
 - Đổi contract (`src/contracts/*`, `docs/api-contract.md`): một PR riêng, cả 3
   người review, merge trước.
-- Mỗi tầng một file repo D1 riêng (`ingestRepo.ts`, `eventRepo.ts`);
-  `src/db/repo.ts` không ai thêm hàm.
-- `src/index.ts` chỉ thêm 1 dòng gọi hàm cho route hoặc cron.
+- Mỗi tầng một file repo D1 riêng (`ingestRepo.ts`, `repo.ts`, `alertRepo.ts`).
+- `src/index.ts` chỉ thêm lời gọi router/cron gọn; logic nằm trong file của mình.
 - Migration: mỗi thay đổi một file mới, không sửa `0001_init.sql`.
 - Mỗi người một branch/worktree, PR nhỏ, merge mỗi ngày; sau khi AI gộp
   conflict thì chạy lại `typecheck`, `lint`, `test`.
 
 ## Câu hỏi mở
 
-- [ ] Ai làm card cảnh báo và digest ngày trên Lark: B (đã có dữ liệu) hay C?
-- [ ] Frontend chạy ở đâu (domain cho CORS), auth bằng token hay Cloudflare
-      Access? (B hỏi C theo contract.)
-- [ ] B thêm endpoint `POST /api/admin/crawl?source=<id>` vào contract (đã
-      đồng ý, D8).
+- [x] Ai làm card cảnh báo và digest ngày trên Lark: đã chốt **C** triển khai trong `src/outputs/lark/*`, `src/api/larkRouter.ts`, `src/db/alertRepo.ts`.
+- [ ] Frontend chạy ở đâu (domain cho CORS production), auth bằng token hay Cloudflare Access?
+- [x] B thêm endpoint `POST /api/admin/crawl?source=<id>` vào contract (đã hoàn tất, D8).

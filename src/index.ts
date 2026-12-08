@@ -1,8 +1,10 @@
 import { logJson } from './api/http';
+import { handleLarkRequest } from './api/larkRouter';
 import { handleApiRequest } from './api/router';
 import { DEFAULT_CLASSIFY_BATCH_SIZE } from './contracts';
 import type { Env } from './env';
 import { dispatchCron, handleCrawlRequest } from './ingest/dispatch';
+import { sendDailyDigest } from './outputs/lark/digest';
 import { classifyPendingItems } from './pipeline/classify';
 
 const worker: ExportedHandler<Env> = {
@@ -11,6 +13,12 @@ const worker: ExportedHandler<Env> = {
     if (pathname === '/api/admin/crawl' || pathname === '/api/admin/crawl/') {
       return handleCrawlRequest(request, env);
     }
+
+    const larkResponse = await handleLarkRequest(request, env);
+    if (larkResponse) {
+      return larkResponse;
+    }
+
     return handleApiRequest(request, env);
   },
 
@@ -48,19 +56,33 @@ const worker: ExportedHandler<Env> = {
         step: 'scheduled.classify',
         msg: 'Skipping scheduled classification: GEMINI_API_KEY is not configured',
       });
-      return;
+    } else {
+      try {
+        await classifyPendingItems(env, { limit: DEFAULT_CLASSIFY_BATCH_SIZE });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        logJson({
+          level: 'error',
+          sourceId: null,
+          step: 'scheduled.classify',
+          msg: `Scheduled classification failed: ${message}`,
+        });
+      }
     }
 
-    try {
-      await classifyPendingItems(env, { limit: DEFAULT_CLASSIFY_BATCH_SIZE });
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      logJson({
-        level: 'error',
-        sourceId: null,
-        step: 'scheduled.classify',
-        msg: `Scheduled classification failed: ${message}`,
-      });
+    // Step 3 — Lark Daily Digest: send weekday morning digest after crawl & classify.
+    if (controller.cron === '0 2 * * 1-5' && env.LARK_CHAT_ID_DIGEST) {
+      try {
+        await sendDailyDigest(env);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        logJson({
+          level: 'error',
+          sourceId: null,
+          step: 'scheduled.digest',
+          msg: `Scheduled daily digest failed: ${message}`,
+        });
+      }
     }
   },
 
