@@ -346,18 +346,25 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
       SELF: fakeSelf,
     };
 
-    // 12-hour cron dispatches exact 6 sources (5 html_diff + low-frequency Google Play Community forum)
+    // 12-hour cron dispatches exact 13 sources (5 html_diff + Play Community + 7 low-frequency RSS/Atom feeds)
     await dispatchCron('0 */12 * * *', envWithSelf, { sameHostDelayMs: 0 });
-    expect(recordedCalls).toHaveLength(6);
+    expect(recordedCalls).toHaveLength(13);
 
     const dispatchedIds = recordedCalls
       .map((call) => new URL(call.url).searchParams.get('source'))
       .sort();
     expect(dispatchedIds).toEqual([
       'android_play_policies',
+      'apple_newsroom',
       'apple_review_guidelines',
       'apple_upcoming_requirements',
+      'community_lobsters_android',
+      'community_lobsters_ios',
+      'firebase_blog',
       'forum_play_dev_community',
+      'google_security_blog',
+      'news_github_fastlane',
+      'news_revenuecat',
       'play_console_announcements',
       'play_policy_deadlines',
     ]);
@@ -398,6 +405,13 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
       android_play_policies: 'developer.android.com',
       apple_review_guidelines: 'developer.apple.com',
       apple_upcoming_requirements: 'developer.apple.com',
+      google_security_blog: 'blog.google',
+      firebase_blog: 'firebase.blog',
+      apple_newsroom: 'www.apple.com',
+      news_revenuecat: 'www.revenuecat.com',
+      news_github_fastlane: 'github.com',
+      community_lobsters_ios: 'lobste.rs',
+      community_lobsters_android: 'lobste.rs',
     };
     const inFlightByHost = new Map<string, number>();
     let maxSameHostConcurrency = 0;
@@ -433,8 +447,8 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
     );
 
     expect(maxSameHostConcurrency).toBe(1);
-    // `support.google.com` has 3 sources (2 delays) + `developer.apple.com` has 2 sources (1 delay) -> 3 polite delays
-    expect(sleepCalls).toEqual([2_000, 2_000, 2_000]);
+    // `support.google.com` has 3 sources (2 delays) + `developer.apple.com` has 2 (1 delay) + `lobste.rs` has 2 (1 delay) -> 4 polite delays
+    expect(sleepCalls).toEqual([2_000, 2_000, 2_000, 2_000]);
 
     // EXTERNAL_CRAWL_SOURCES skips Google Support sources cleanly
     const dispatchedAfterExternal: string[] = [];
@@ -462,8 +476,15 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
     );
     expect(dispatchedAfterExternal.sort()).toEqual([
       'android_play_policies',
+      'apple_newsroom',
       'apple_review_guidelines',
       'apple_upcoming_requirements',
+      'community_lobsters_android',
+      'community_lobsters_ios',
+      'firebase_blog',
+      'google_security_blog',
+      'news_github_fastlane',
+      'news_revenuecat',
     ]);
   });
 

@@ -27,6 +27,15 @@ const PLAY_COMMUNITY_URL = 'https://support.google.com/googleplay/android-develo
 const ANDROID_POLICIES_URL = 'https://developer.android.com/distribute/play-policies';
 const APPLE_GUIDELINES_URL = 'https://developer.apple.com/app-store/review/guidelines/';
 const APPLE_UPCOMING_URL = 'https://developer.apple.com/support/upcoming-requirements/';
+const TWELVE_HOUR_AUX_RSS_URLS = new Set([
+  'https://blog.google/technology/safety-security/rss/',
+  'https://firebase.blog/rss.xml',
+  'https://www.apple.com/newsroom/rss-feed.rss',
+  'https://www.revenuecat.com/blog/rss.xml',
+  'https://github.com/fastlane/fastlane/releases.atom',
+  'https://lobste.rs/t/ios.rss',
+  'https://lobste.rs/t/android.rss',
+]);
 
 function getRequestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') {
@@ -297,6 +306,17 @@ describe('End-to-end backend connection (Crawler -> D1 -> AI Classify -> REST AP
           status: 200,
           headers: { 'Content-Type': 'text/html; charset=utf-8' },
         });
+      }
+
+      if (TWELVE_HOUR_AUX_RSS_URLS.has(url)) {
+        callOrder.push(`crawl:${url}`);
+        return new Response(
+          '<rss version="2.0"><channel><title>Empty Mock</title></channel></rss>',
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+          },
+        );
       }
 
       if (url === GEMINI_INTERACTIONS_URL) {

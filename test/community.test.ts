@@ -5,9 +5,10 @@ import {
   parseAppleForumsHtml,
   parseHnAlgoliaJson,
   parsePlayCommunityHtml,
+  parseStackExchangeJson,
 } from '../src/collectors/forum';
 import { parseRedditListingJson, redditCollector } from '../src/collectors/reddit';
-import { getSourcesConfig } from '../src/config';
+import { getSourcesConfig, type RedditSourceConfig } from '../src/config';
 import type { Env } from '../src/env';
 
 const APPLE_FORUMS_SAMPLE_HTML = `
@@ -123,6 +124,44 @@ const HN_ALGOLIA_SAMPLE_JSON = JSON.stringify({
   ],
 });
 
+const STACK_EXCHANGE_SAMPLE_JSON = JSON.stringify({
+  items: [
+    {
+      question_id: 80019935,
+      title: 'Google Play Console rejected build &amp; flagged FOREGROUND_SERVICE_LOCATION',
+      link: 'https://stackoverflow.com/questions/80019935/google-play-fgs-location',
+      body: '<p>We submitted an update today and received an <strong>automated policy rejection</strong> for FOREGROUND_SERVICE_LOCATION.</p>',
+      tags: ['android', 'google-play-console'],
+      creation_date: Math.floor(Date.parse('2026-12-07T09:30:00.000Z') / 1000),
+      score: 4,
+      answer_count: 1,
+      owner: { display_name: 'Hari &amp; Co' },
+    },
+    {
+      question_id: 80019940,
+      title: 'App Store Connect ITMS-91061 privacy manifest warning',
+      link: 'https://stackoverflow.com/questions/80019940/itms-91061',
+      body: null,
+      tags: ['app-store-connect', 'ios'],
+      creation_date: Math.floor(Date.parse('2026-12-06T15:00:00.000Z') / 1000),
+      score: 2,
+      answer_count: 0,
+      owner: null,
+    },
+    {
+      question_id: 70000001,
+      title: 'Stale Stack Overflow question from last year',
+      link: 'https://stackoverflow.com/questions/70000001/stale',
+      body: '<p>Too old.</p>',
+      tags: ['google-play-console'],
+      creation_date: Math.floor(Date.parse('2025-01-15T00:00:00.000Z') / 1000),
+      score: 1,
+      answer_count: 0,
+      owner: { display_name: 'old_dev' },
+    },
+  ],
+});
+
 const REDDIT_LISTING_SAMPLE_JSON = JSON.stringify({
   data: {
     children: [
@@ -222,6 +261,41 @@ describe('Phase 2 community collectors (forum.ts & reddit.ts)', () => {
     expect(items[1]?.body).toBe('Anyone else seeing automated App Store rejections today?');
   });
 
+  it('parses Stack Exchange API JSON (with and without body) and filters questions older than 30 days', async () => {
+    const source = getSourcesConfig().find((s) => s.id === 'forum_so_play_console')!;
+    const items = parseStackExchangeJson(
+      STACK_EXCHANGE_SAMPLE_JSON,
+      source,
+      new Date('2026-12-08T00:00:00.000Z'),
+    );
+
+    expect(items).toHaveLength(2);
+    expect(items[0]).toEqual({
+      sourceId: 'forum_so_play_console',
+      url: 'https://stackoverflow.com/questions/80019935/google-play-fgs-location',
+      title: 'Google Play Console rejected build & flagged FOREGROUND_SERVICE_LOCATION',
+      body: '[android, google-play-console] We submitted an update today and received an automated policy rejection for FOREGROUND_SERVICE_LOCATION.',
+      author: 'Hari & Co',
+      publishedAt: '2026-12-07T09:30:00.000Z',
+    });
+    expect(items[1]?.author).toBeUndefined();
+    expect(items[1]?.body).toContain('[app-store-connect, ios]');
+    expect(items[1]?.body).toContain('Stack Overflow (score=2, answers=0)');
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T00:00:00.000Z'));
+    try {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const collected = await forumCollector.collect(source, env, {
+        prefetchedBody: STACK_EXCHANGE_SAMPLE_JSON,
+      });
+      expect(collected.items).toHaveLength(2);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ForumCollector supports pre-fetched push HTML without upstream fetch and guards 0 threads', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const source = getSourcesConfig().find((s) => s.id === 'forum_play_dev_community')!;
@@ -240,7 +314,16 @@ describe('Phase 2 community collectors (forum.ts & reddit.ts)', () => {
   });
 
   it('parses Reddit Listing JSON and authenticates via OAuth2 client_credentials', async () => {
-    const source = getSourcesConfig().find((s) => s.id === 'reddit_androiddev')!;
+    const source: RedditSourceConfig = {
+      id: 'reddit_androiddev',
+      name: 'Reddit – r/androiddev',
+      platform: 'android',
+      trust: 'community',
+      kind: 'reddit',
+      url: 'https://oauth.reddit.com/r/androiddev/new?limit=25',
+      schedule: '0 * * * *',
+      enabled: false,
+    };
     const parsed = parseRedditListingJson(
       REDDIT_LISTING_SAMPLE_JSON,
       source,

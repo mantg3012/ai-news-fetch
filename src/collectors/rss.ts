@@ -3,7 +3,7 @@ import { fetchText } from '../ingest/fetchText';
 import { decodeEntities, htmlToText } from './text';
 import type { CollectOptions, CollectResult, Collector, Env, RawItem, SourceConfig } from './types';
 
-const FEED_MAX_BYTES = 64 * 1024;
+const FEED_MAX_BYTES = 128 * 1024;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const xmlParser = new XMLParser({
@@ -248,7 +248,7 @@ export function parseFeed(xml: string, sourceId: string, now: Date): RawItem[] {
 }
 
 /**
- * RSS 2.0 and Atom collector with 64 KB streaming cap and mid-stream XML trimming.
+ * RSS 2.0 and Atom collector with 128 KB streaming cap and mid-stream XML trimming.
  */
 export class RssCollector implements Collector {
   async collect(source: SourceConfig, _env: Env, options?: CollectOptions): Promise<CollectResult> {

@@ -264,7 +264,7 @@ describe('trimFeed', () => {
 });
 
 describe('RssCollector', () => {
-  it('collects streaming apple_dev_news fixture under 64 KB cap and matches parseFeed', async () => {
+  it('collects streaming apple_dev_news fixture under 128 KB cap and matches parseFeed', async () => {
     const fixedNow = new Date('2026-12-03T14:00:05.000Z');
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(fixedNow);

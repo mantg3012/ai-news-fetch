@@ -47,7 +47,7 @@ describe('config loader and Zod validation', () => {
   it('loads and validates bundled config/sources.yaml and config/keywords.yaml', () => {
     const config = loadConfig();
 
-    expect(config.sources).toHaveLength(18);
+    expect(config.sources).toHaveLength(28);
     expect(getSourcesConfig()).toEqual(config.sources);
     expect(getKeywordsConfig()).toEqual(config.keywords);
 
@@ -60,31 +60,38 @@ describe('config loader and Zod validation', () => {
       'apple_dev_news',
       'apple_review_guidelines',
       'apple_upcoming_requirements',
+      'google_security_blog',
+      'firebase_blog',
+      'apple_newsroom',
       'news_9to5google',
       'news_9to5mac',
       'news_macrumors',
       'news_techcrunch_apps',
+      'news_gnews_google_play',
+      'news_gnews_app_store',
+      'news_revenuecat',
+      'news_appleinsider',
+      'news_arstechnica',
+      'news_github_fastlane',
       'forum_apple_app_review',
       'forum_play_dev_community',
       'forum_hn_google_play',
       'forum_hn_app_store',
-      'reddit_androiddev',
-      'reddit_iosprogramming',
-      'reddit_appdevelopers',
+      'forum_so_play_console',
+      'forum_so_app_store_connect',
+      'community_lobsters_ios',
+      'community_lobsters_android',
     ]);
 
     const officialSources = config.sources.filter((source) => source.trust === 'official');
     const newsSources = config.sources.filter((source) => source.trust === 'news');
     const communitySources = config.sources.filter((source) => source.trust === 'community');
-    expect(officialSources).toHaveLength(7);
-    expect(newsSources).toHaveLength(4);
-    expect(communitySources).toHaveLength(7);
+    expect(officialSources).toHaveLength(10);
+    expect(newsSources).toHaveLength(10);
+    expect(communitySources).toHaveLength(8);
 
-    // 15 enabled immediately (7 official + 4 news + 4 forum/HN); 3 Reddit sources await OAuth secrets
-    expect(config.sources.filter((source) => source.enabled)).toHaveLength(15);
-    expect(
-      config.sources.filter((source) => source.kind === 'reddit').every((s) => !s.enabled),
-    ).toBe(true);
+    // All 28 sources are enabled (no gated Reddit entries)
+    expect(config.sources.filter((source) => source.enabled)).toHaveLength(28);
 
     const htmlDiffSources = config.sources.filter((source) => source.kind === 'html_diff');
     expect(htmlDiffSources).toHaveLength(5);

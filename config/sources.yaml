@@ -66,7 +66,31 @@ sources:
     selector: main
     section_by: h2
 
-  # --- Phase 2: Tech News RSS (trust: news -> never sets effective_date) ---
+  - id: google_security_blog
+    name: Google Safety & Security Blog
+    platform: android
+    trust: official
+    kind: rss
+    url: https://blog.google/technology/safety-security/rss/
+    schedule: '0 */12 * * *'
+
+  - id: firebase_blog
+    name: Firebase Blog
+    platform: both
+    trust: official
+    kind: rss
+    url: https://firebase.blog/rss.xml
+    schedule: '0 */12 * * *'
+
+  - id: apple_newsroom
+    name: Apple Newsroom
+    platform: ios
+    trust: official
+    kind: rss
+    url: https://www.apple.com/newsroom/rss-feed.rss
+    schedule: '0 */12 * * *'
+
+  # --- Phase 2: Tech News & Industry RSS (trust: news -> never sets effective_date) ---
   - id: news_9to5google
     name: 9to5Google
     platform: android
@@ -99,7 +123,55 @@ sources:
     url: https://techcrunch.com/category/apps/feed/
     schedule: '0 * * * *'
 
-  # --- Phase 2: Community Forums & Hacker News (trust: community -> signal only) ---
+  - id: news_gnews_google_play
+    name: Google News – Google Play Policy
+    platform: android
+    trust: news
+    kind: rss
+    url: https://news.google.com/rss/search?q=%22Google+Play%22+(policy+OR+suspended+OR+deadline+OR+verification+OR+billing+OR+%22Play+Integrity%22)+when:3d&hl=en-US&gl=US&ceid=US:en
+    schedule: '0 * * * *'
+
+  - id: news_gnews_app_store
+    name: Google News – App Store Policy
+    platform: ios
+    trust: news
+    kind: rss
+    url: https://news.google.com/rss/search?q=%22App+Store%22+(%22App+Review%22+OR+guideline+OR+policy+OR+DMA+OR+billing+OR+rejected)+when:3d&hl=en-US&gl=US&ceid=US:en
+    schedule: '0 * * * *'
+
+  - id: news_revenuecat
+    name: RevenueCat Blog
+    platform: both
+    trust: news
+    kind: rss
+    url: https://www.revenuecat.com/blog/rss.xml
+    schedule: '0 */12 * * *'
+
+  - id: news_appleinsider
+    name: AppleInsider
+    platform: ios
+    trust: news
+    kind: rss
+    url: https://appleinsider.com/rss/news/
+    schedule: '0 * * * *'
+
+  - id: news_arstechnica
+    name: Ars Technica
+    platform: both
+    trust: news
+    kind: rss
+    url: https://feeds.arstechnica.com/arstechnica/index
+    schedule: '0 * * * *'
+
+  - id: news_github_fastlane
+    name: Fastlane Releases (GitHub)
+    platform: both
+    trust: news
+    kind: rss
+    url: https://github.com/fastlane/fastlane/releases.atom
+    schedule: '0 */12 * * *'
+
+  # --- Phase 2: Community Forums, Stack Overflow, Hacker News & Lobste.rs (trust: community -> signal only) ---
   - id: forum_apple_app_review
     name: Apple Developer Forums – App Review
     platform: ios
@@ -134,30 +206,34 @@ sources:
     url: https://hn.algolia.com/api/v1/search_by_date?query=%22App%20Store%22&tags=story&hitsPerPage=20
     schedule: '0 * * * *'
 
-  # --- Phase 2: Reddit OAuth (enable after setting REDDIT_CLIENT_ID & REDDIT_CLIENT_SECRET) ---
-  - id: reddit_androiddev
-    name: Reddit – r/androiddev
+  - id: forum_so_play_console
+    name: Stack Overflow – google-play-console
     platform: android
     trust: community
-    kind: reddit
-    url: https://oauth.reddit.com/r/androiddev/new?limit=25
+    kind: forum
+    url: https://api.stackexchange.com/2.3/questions?pagesize=20&order=desc&sort=creation&tagged=google-play-console&site=stackoverflow&filter=withbody
     schedule: '0 * * * *'
-    enabled: false
 
-  - id: reddit_iosprogramming
-    name: Reddit – r/iOSProgramming
+  - id: forum_so_app_store_connect
+    name: Stack Overflow – app-store-connect
     platform: ios
     trust: community
-    kind: reddit
-    url: https://oauth.reddit.com/r/iOSProgramming/new?limit=25
+    kind: forum
+    url: https://api.stackexchange.com/2.3/questions?pagesize=20&order=desc&sort=creation&tagged=app-store-connect&site=stackoverflow&filter=withbody
     schedule: '0 * * * *'
-    enabled: false
 
-  - id: reddit_appdevelopers
-    name: Reddit – r/AppDevelopers
-    platform: both
+  - id: community_lobsters_ios
+    name: Lobste.rs – iOS
+    platform: ios
     trust: community
-    kind: reddit
-    url: https://oauth.reddit.com/r/AppDevelopers/new?limit=25
-    schedule: '0 * * * *'
-    enabled: false
+    kind: rss
+    url: https://lobste.rs/t/ios.rss
+    schedule: '0 */12 * * *'
+
+  - id: community_lobsters_android
+    name: Lobste.rs – Android
+    platform: android
+    trust: community
+    kind: rss
+    url: https://lobste.rs/t/android.rss
+    schedule: '0 */12 * * *'

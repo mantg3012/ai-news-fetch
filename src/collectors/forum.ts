@@ -5,7 +5,7 @@ import type { CollectOptions, CollectResult, Collector, Env, RawItem, SourceConf
 
 const MAX_FORUM_THREADS = 30;
 const FORUM_HTML_MAX_BYTES = 512 * 1024;
-const HN_JSON_MAX_BYTES = 256 * 1024;
+const JSON_API_MAX_BYTES = 256 * 1024;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const SIMPLE_TAG_SELECTOR = /^[a-z][a-z0-9]*$/;
 const IGNORED_SELECTOR = 'nav, footer, script, style, aside';
@@ -23,6 +23,26 @@ const hnAlgoliaHitSchema = z.object({
 
 const hnAlgoliaResponseSchema = z.object({
   hits: z.array(hnAlgoliaHitSchema),
+});
+
+const stackExchangeOwnerSchema = z.object({
+  display_name: z.string().nullable().optional(),
+});
+
+const stackExchangeQuestionSchema = z.object({
+  question_id: z.number().int().positive(),
+  title: z.string().min(1),
+  link: z.string().url(),
+  body: z.string().nullable().optional(),
+  tags: z.array(z.string()).optional(),
+  creation_date: z.number().int().positive().nullable().optional(),
+  score: z.number().nullable().optional(),
+  answer_count: z.number().nullable().optional(),
+  owner: stackExchangeOwnerSchema.nullable().optional(),
+});
+
+const stackExchangeResponseSchema = z.object({
+  items: z.array(stackExchangeQuestionSchema),
 });
 
 function cleanText(raw: string): string {
@@ -128,6 +148,78 @@ export function parseHnAlgoliaJson(
       title,
       body,
       ...(author ? { author } : {}),
+      ...(publishedDate !== null ? { publishedAt: publishedDate.toISOString() } : {}),
+    };
+    items.push(item);
+  }
+
+  return items;
+}
+
+/**
+ * Parses Stack Exchange API v2.3 (`/2.3/questions`) JSON into `RawItem[]`.
+ * Works with or without `filter=withbody` (decodes HTML entities and strips HTML tags).
+ */
+export function parseStackExchangeJson(
+  jsonText: string,
+  source: Pick<SourceConfig, 'id' | 'url'>,
+  now: Date = new Date(),
+): RawItem[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(jsonText);
+  } catch (error: unknown) {
+    throw new Error(
+      `Invalid Stack Exchange JSON for ${source.id}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+
+  const parsed = stackExchangeResponseSchema.parse(raw);
+  const cutoffMs = now.getTime() - MAX_AGE_MS;
+  const items: RawItem[] = [];
+  const seenUrls = new Set<string>();
+
+  for (const question of parsed.items) {
+    if (items.length >= MAX_FORUM_THREADS) {
+      break;
+    }
+
+    const title = cleanText(question.title);
+    if (title.length === 0) {
+      continue;
+    }
+
+    const publishedDate =
+      typeof question.creation_date === 'number' ? new Date(question.creation_date * 1_000) : null;
+    if (publishedDate !== null && publishedDate.getTime() < cutoffMs) {
+      continue;
+    }
+
+    const url = question.link.trim();
+    if (url.length === 0 || seenUrls.has(url)) {
+      continue;
+    }
+    seenUrls.add(url);
+
+    const cleanedTags = (question.tags ?? [])
+      .map((tag) => cleanText(tag))
+      .filter((tag) => tag.length > 0);
+    const tagPrefix = cleanedTags.length > 0 ? `[${cleanedTags.join(', ')}] ` : '';
+    const cleanedBody = question.body ? htmlToText(question.body) : '';
+    const metaSuffix = `Stack Overflow (score=${question.score ?? 0}, answers=${question.answer_count ?? 0})`;
+    const body =
+      cleanedBody.length > 0
+        ? `${tagPrefix}${cleanedBody}`
+        : `${tagPrefix}${title} — ${metaSuffix}`;
+
+    const rawAuthor = question.owner?.display_name ? cleanText(question.owner.display_name) : '';
+    const item: RawItem = {
+      sourceId: source.id,
+      url,
+      title,
+      body,
+      ...(rawAuthor.length > 0 ? { author: rawAuthor } : {}),
       ...(publishedDate !== null ? { publishedAt: publishedDate.toISOString() } : {}),
     };
     items.push(item);
@@ -529,6 +621,7 @@ export async function parseGenericForumHtml(
 /**
  * Community forum & discussion collector (Phase 2):
  * - Hacker News Algolia Search API (`hn.algolia.com`)
+ * - Stack Exchange API v2.3 (`api.stackexchange.com`)
  * - Apple Developer Forums (`developer.apple.com/forums/...`)
  * - Google Play Developer Community (`support.google.com/googleplay/android-developer/threads`)
  * - Generic HTML forum fallback via `HTMLRewriter`
@@ -546,8 +639,16 @@ export class ForumCollector implements Collector {
       const jsonText =
         options?.prefetchedBody !== undefined
           ? options.prefetchedBody
-          : await fetchText(source.url, { maxBytes: HN_JSON_MAX_BYTES });
+          : await fetchText(source.url, { maxBytes: JSON_API_MAX_BYTES });
       return { items: parseHnAlgoliaJson(jsonText, source, new Date()) };
+    }
+
+    if (host === 'api.stackexchange.com') {
+      const jsonText =
+        options?.prefetchedBody !== undefined
+          ? options.prefetchedBody
+          : await fetchText(source.url, { maxBytes: JSON_API_MAX_BYTES });
+      return { items: parseStackExchangeJson(jsonText, source, new Date()) };
     }
 
     const selector = source.selector ?? (host === 'support.google.com' ? 'article' : 'main');
