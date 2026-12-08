@@ -154,6 +154,40 @@ describe('triage.ts (rule-first + fast Gemini triage)', () => {
     }
   });
 
+  it('matches real-world store compliance updates while rejecting unrelated engineering case studies', () => {
+    const playQuality = evaluateKeywordRules(
+      'Elevating apps: New adaptive quality standards on Google Play',
+      'Google Play is introducing new adaptive app quality requirements that go into effect April 2027.',
+      keywords,
+    );
+    expect(playQuality.passed).toBe(true);
+    expect(playQuality.matchedInclude).toContain('quality standard');
+    expect(playQuality.matchedInclude).toContain('requirement');
+
+    const devVerification = evaluateKeywordRules(
+      'Expanding Android developer verification in 2027',
+      'Our user protections successfully went live on September 30 across Brazil, Indonesia, Singapore, and Thailand.',
+      keywords,
+    );
+    expect(devVerification.passed).toBe(true);
+    expect(devVerification.matchedInclude).toContain('developer verification');
+
+    const appleTax = evaluateKeywordRules(
+      'Tax and price updates for apps, In-App Purchases, and subscriptions',
+      'Your proceeds from the sale of eligible apps and In-App Purchases have been modified.',
+      keywords,
+    );
+    expect(appleTax.passed).toBe(true);
+    expect(appleTax.matchedInclude).toContain('in-app purchase');
+
+    const cameraCaseStudy = evaluateKeywordRules(
+      'How SmileID Scaled Identity Verification to 18,000+ Android Device Types with CameraX',
+      'Identity verification apps for banking require clear, high-resolution face captures.',
+      keywords,
+    );
+    expect(cameraCaseStudy.passed).toBe(false);
+  });
+
   it('sends modified html_diff sections (with diffBefore) to LLM triage even without literal include keywords', async () => {
     const mockFetch = vi.fn<typeof fetch>(async () =>
       makeGeminiOkResponse({
@@ -164,11 +198,16 @@ describe('triage.ts (rule-first + fast Gemini triage)', () => {
 
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     try {
+      const noKeywordTitle = 'Minimum Xcode and iOS SDK build version';
+      const noKeywordBody =
+        'Starting April 28, 2026, apps uploaded to App Store Connect must be built with Xcode 16 and the iOS 18 SDK.';
+      expect(evaluateKeywordRules(noKeywordTitle, noKeywordBody, keywords).passed).toBe(false);
+
       const result = await triageItem(
         makeSampleItem({
           sourceId: 'apple_upcoming_requirements',
-          title: 'SDK minimum requirements',
-          body: 'Starting April 28, 2026, apps uploaded to App Store Connect must be built with Xcode 16 and the iOS 18 SDK.',
+          title: noKeywordTitle,
+          body: noKeywordBody,
           diffBefore:
             'Starting April 24, 2025, apps uploaded to App Store Connect must use Xcode 15.',
         }),
@@ -320,6 +359,87 @@ describe('extract.ts (structured extraction + deterministic guardrails)', () => 
       expect(calledModels).toEqual(['gemini-4-hydrogen', 'gemini-3.8-flash']);
       expect(extracted.effective_date).toBe('2026-08-31');
       expect(extracted.affects.target_api).toBe(35);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it('cascades through 3-tier Free Tier fallback chain (hydrogen -> 3.8-flash -> 3.5-flash-lite) and skips fallback on non-retryable 400', async () => {
+    const calledModels: string[] = [];
+    const mockFetch: typeof fetch = async (_input, init) => {
+      const sent = JSON.parse(String(init?.body)) as { model: string };
+      calledModels.push(sent.model);
+      if (sent.model === 'gemini-4-hydrogen' || sent.model === 'gemini-3.8-flash') {
+        return new Response(
+          JSON.stringify({
+            error: { code: 503, status: 'UNAVAILABLE', message: 'High demand' },
+          }),
+          { status: 503 },
+        );
+      }
+      return makeGeminiOkResponse({
+        type: 'deadline',
+        platform: 'android',
+        regions: [],
+        effective_date: '2026-08-31',
+        affects: {
+          permissions: [],
+          sdks: [],
+          target_api: 35,
+          app_categories: [],
+          account_types: [],
+        },
+        title_vi: 'Google Play bắt buộc nâng targetSdk 35',
+        summary_vi: 'Ứng dụng trên Google Play phải target Android 15 (API 35) từ 31/08/2026.',
+        evidence_quote:
+          'new apps and app updates submitted to Google Play must target Android 15 (API level 35) or higher.',
+        confidence: 0.91,
+      });
+    };
+
+    const envWithThreeTier: Env = {
+      ...env,
+      GEMINI_EXTRACT_MODEL: 'gemini-4-hydrogen',
+      GEMINI_EXTRACT_FALLBACK_MODEL: 'gemini-3.8-flash,gemini-3.5-flash-lite',
+    };
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const extracted = await extractPolicy(
+        makeSampleItem(),
+        OFFICIAL_ANDROID_SOURCE,
+        envWithThreeTier,
+        {
+          llmOptions: { fetchImpl: mockFetch, sleep: async () => undefined },
+        },
+      );
+
+      expect(calledModels).toEqual([
+        'gemini-4-hydrogen',
+        'gemini-3.8-flash',
+        'gemini-3.5-flash-lite',
+      ]);
+      expect(extracted.affects.target_api).toBe(35);
+
+      // Non-retryable 400 on primary must NOT cascade to fallback tiers
+      const badRequestModels: string[] = [];
+      const badFetch: typeof fetch = async (_input, init) => {
+        const sent = JSON.parse(String(init?.body)) as { model: string };
+        badRequestModels.push(sent.model);
+        return new Response(
+          JSON.stringify({
+            error: { code: 400, status: 'INVALID_ARGUMENT', message: 'Bad schema' },
+          }),
+          { status: 400 },
+        );
+      };
+
+      await expect(
+        extractPolicy(makeSampleItem(), OFFICIAL_ANDROID_SOURCE, envWithThreeTier, {
+          llmOptions: { fetchImpl: badFetch, sleep: async () => undefined },
+        }),
+      ).rejects.toMatchObject({ code: 'HTTP_ERROR', status: 400, retryable: false });
+      expect(badRequestModels).toEqual(['gemini-4-hydrogen']);
     } finally {
       logSpy.mockRestore();
     }

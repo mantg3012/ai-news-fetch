@@ -11,6 +11,10 @@ export const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.co
 export const DEFAULT_GEMINI_TRIAGE_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_GEMINI_EXTRACT_MODEL = 'gemini-4-hydrogen';
 export const DEFAULT_GEMINI_EXTRACT_FALLBACK_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_GEMINI_EXTRACT_FALLBACK_MODELS: readonly string[] = [
+  DEFAULT_GEMINI_EXTRACT_FALLBACK_MODEL,
+  DEFAULT_GEMINI_TRIAGE_MODEL,
+];
 
 export const DEFAULT_LLM_TIMEOUT_MS = 20_000;
 export const DEFAULT_LLM_MAX_RETRIES = 2;
@@ -263,19 +267,45 @@ export function getExtractModel(env: Env): string {
   return configured && configured.length > 0 ? configured : DEFAULT_GEMINI_EXTRACT_MODEL;
 }
 
-export function getExtractFallbackModel(env: Env): string | null {
-  const configured = env.GEMINI_EXTRACT_FALLBACK_MODEL?.trim();
-  if (configured !== undefined) {
+/**
+ * Resolves the ordered, deduplicated fallback model chain for structured extraction.
+ * Parses comma-separated `GEMINI_EXTRACT_FALLBACK_MODEL` (e.g. `"gemini-3.8-flash,gemini-3.5-flash-lite"`),
+ * returns `[]` when explicitly disabled (`""`, `"none"`, `"off"`), and defaults to
+ * `['gemini-3.8-flash', 'gemini-3.5-flash-lite']` for Gemini Free Tier resilience.
+ */
+export function getExtractFallbackModels(env: Env): string[] {
+  const raw = env.GEMINI_EXTRACT_FALLBACK_MODEL;
+  if (raw !== undefined) {
+    const trimmed = raw.trim();
     if (
-      configured.length === 0 ||
-      configured.toLowerCase() === 'none' ||
-      configured.toLowerCase() === 'off'
+      trimmed.length === 0 ||
+      trimmed.toLowerCase() === 'none' ||
+      trimmed.toLowerCase() === 'off'
     ) {
-      return null;
+      return [];
     }
-    return configured;
+
+    const seen = new Set<string>();
+    const models: string[] = [];
+    for (const entry of trimmed.split(',')) {
+      const model = entry.trim();
+      const lower = model.toLowerCase();
+      if (model.length === 0 || lower === 'none' || lower === 'off') {
+        continue;
+      }
+      if (!seen.has(model)) {
+        seen.add(model);
+        models.push(model);
+      }
+    }
+    return models;
   }
-  return DEFAULT_GEMINI_EXTRACT_FALLBACK_MODEL;
+
+  return [...DEFAULT_GEMINI_EXTRACT_FALLBACK_MODELS];
+}
+
+export function getExtractFallbackModel(env: Env): string | null {
+  return getExtractFallbackModels(env)[0] ?? null;
 }
 
 function isRetryableStatus(status: number): boolean {

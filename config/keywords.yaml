@@ -16,6 +16,11 @@ include:
   - billing
   - review guideline
   - privacy manifest
+  - requirement
+  - developer verification
+  - quality standard
+  - app review
+  - in-app purchase
 exclude:
   - 'job'
   - 'hiring'

@@ -12,7 +12,7 @@ export interface Env {
   /** Comma-separated allowed CORS origins for Frontend HTTP API calls (or `*`). */
   ALLOWED_ORIGINS?: string;
 
-  /** Gemini model names configured via wrangler.toml [vars]. */
+  /** Gemini model names configured via wrangler.toml [vars] (fallback accepts comma-separated chain). */
   GEMINI_TRIAGE_MODEL?: string;
   GEMINI_EXTRACT_MODEL?: string;
   GEMINI_EXTRACT_FALLBACK_MODEL?: string;

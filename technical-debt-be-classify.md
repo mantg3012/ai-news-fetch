@@ -24,7 +24,7 @@ Tài liệu ghi lại các **trade-off thiết kế**, **vấn đề kỹ thuậ
 - **Trade-off lựa chọn**:
   - _Cách A (không đổi schema ngay)_: Dùng thêm giá trị trạng thái `triage_result = 'error'` và log lỗi ra console. Nhược điểm: khó tự động retry giới hạn số lần và khó hiển thị lý do lỗi trên UI.
   - _Cách B (khuyến nghị trước khi lên production)_: Thêm migration `0002_classify_metadata.sql` (`triage_reason TEXT`, `classify_attempts INTEGER NOT NULL DEFAULT 0`, `classify_error TEXT`, `classified_at TEXT`) — **cần báo trước cho bạn Crawler** để đồng bộ migration.
-- **Trạng thái hiện tại (Chặng 3)**: Đang chọn _Cách A_ (giữ nguyên `0001_init.sql`, chỉ đánh dấu `triage_result = 'error'` cho lỗi vĩnh viễn như JSON/Zod/HTTP 400 để chặn vòng lặp poison-pill; giữ nguyên `NULL` cho lỗi tạm thời 503/429/timeout/mạng và thiếu `GEMINI_API_KEY`, đồng thời `extract.ts` tự fallback sang `gemini-3.8-flash` khi `gemini-4-hydrogen` quá tải tạm thời). Giữ _Cách B_ (`0002_classify_metadata.sql`) chờ chốt lịch đồng bộ với BE Crawler.
+- **Trạng thái hiện tại (Chặng 4)**: Đang chọn _Cách A_ (giữ nguyên `0001_init.sql`, chỉ đánh dấu `triage_result = 'error'` cho lỗi vĩnh viễn như JSON/Zod/HTTP 400 để chặn vòng lặp poison-pill; giữ nguyên `NULL` cho lỗi tạm thời 503/429/timeout/mạng và thiếu `GEMINI_API_KEY`, đồng thời `extract.ts` tự fallback qua chuỗi 3 tầng `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite` với timeout 12s/15s phù hợp Gemini Free Tier). Giữ _Cách B_ (`0002_classify_metadata.sql`) chờ chốt lịch đồng bộ với BE Crawler.
 
 ---
 

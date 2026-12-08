@@ -8,14 +8,14 @@
 
 ## 1. Tổng quan tiến độ
 
-| Chặng   | Nội dung chính                                                           | Trạng thái | Ghi chú / Phụ thuộc                                                                                 |
-| ------- | ------------------------------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------- |
-| Base    | Init project Cloudflare Workers + TS strict + D1 schema + config + stubs | ✅ Done    | Merged trên `main` (`cad0697`)                                                                      |
-| Chặng 0 | Định nghĩa Input/Output Contracts (Zod + TS + Docs + Tests)              | ✅ Done    | Đã có `src/contracts/*`, `docs/api-contract.md`, `test/contracts.test.ts`; chờ các bên review mục 5 |
-| Chặng 1 | D1 Repo + Seed Fixtures + REST API Endpoints (mở khoá FE)                | ✅ Done    | Đã có `src/db/repo.ts`, `src/db/seed/dev_seed.sql`, `src/api/*`, `src/health.ts` + 23 tests pass    |
-| Chặng 2 | LLM Client (`src/llm/client.ts`), Prompts & Zod Schemas                  | ✅ Done    | Gemini Interactions API `v1` qua `fetch` + Zod v4 (0 dep mới) + 15 unit tests offline               |
-| Chặng 3 | AI Pipeline (`triage` → `extract` → `score` → `classify` batch)          | ✅ Done    | `triage.ts`, `extract.ts`, `score.ts`, `classify.ts` + nối `/api/admin/classify` & `scheduled()`    |
-| Chặng 4 | Tích hợp 3 đầu (Crawler ↔ Middle ↔ FE) & tinh chỉnh prompt/rule          | ⬜ Todo    | Cần D1 staging / dữ liệu thật                                                                       |
+| Chặng   | Nội dung chính                                                           | Trạng thái     | Ghi chú / Phụ thuộc                                                                                                                      |
+| ------- | ------------------------------------------------------------------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Base    | Init project Cloudflare Workers + TS strict + D1 schema + config + stubs | ✅ Done        | Merged trên `main` (`cad0697`)                                                                                                           |
+| Chặng 0 | Định nghĩa Input/Output Contracts (Zod + TS + Docs + Tests)              | ✅ Done        | Đã có `src/contracts/*`, `docs/api-contract.md`, `test/contracts.test.ts`; chờ các bên review mục 5                                      |
+| Chặng 1 | D1 Repo + Seed Fixtures + REST API Endpoints (mở khoá FE)                | ✅ Done        | Đã có `src/db/repo.ts`, `src/db/seed/dev_seed.sql`, `src/api/*`, `src/health.ts` + 23 tests pass                                         |
+| Chặng 2 | LLM Client (`src/llm/client.ts`), Prompts & Zod Schemas                  | ✅ Done        | Gemini Interactions API `v1` qua `fetch` + Zod v4 (0 dep mới) + 15 unit tests offline                                                    |
+| Chặng 3 | AI Pipeline (`triage` → `extract` → `score` → `classify` batch)          | ✅ Done        | `triage.ts`, `extract.ts`, `score.ts`, `classify.ts` + nối `/api/admin/classify` & `scheduled()`                                         |
+| Chặng 4 | Tích hợp 3 đầu (Crawler ↔ Middle ↔ FE) & tinh chỉnh prompt/rule          | 🔄 In Progress | Đã merge 3 luồng lên `main`, deploy Staging Worker + Pages Test Web App, nâng cấp fallback 3 tầng Free Tier & tinh chỉnh `keywords.yaml` |
 
 ---
 
@@ -63,9 +63,11 @@
 
 ### Chặng 4 — Tích hợp & Ổn định
 
-- [ ] Test end-to-end với dữ liệu thật từ BE Crawler trên D1 staging
-- [ ] Test ghép API với FE (CORS, filter, pagination, update status)
-- [ ] Tinh chỉnh prompt/keyword theo false positives thực tế
+- [x] Test end-to-end với dữ liệu thật từ BE Crawler trên D1 staging (7/7 nguồn official healthy, GitHub Actions crawl `support.google.com` pass)
+- [x] Test ghép API với FE trên Cloudflare Pages (`https://store-policy-radar-web-staging.pages.dev`)
+- [x] Nâng cấp chuỗi fallback 3 tầng Free Tier (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`) & tinh chỉnh `config/keywords.yaml` theo dữ liệu thật (`requirement`, `developer verification`, `quality standard`, `app review`, `in-app purchase`)
+- [ ] Hoàn thiện bảo mật Lark tab trên Web App (nhập Admin Token tại runtime thay vì bundle env) & nạp Lark credentials
+- [ ] Nạp danh sách 10–12 app thật vào D1 `apps` & go-live Production
 - [ ] Chuẩn bị điểm cắm cho `src/pipeline/cluster.ts` (Phase 2 — Vectorize) và `queue()` (Queues)
 
 ---
@@ -119,5 +121,5 @@
 - [x] Tạo Cloudflare Worker `store-policy-radar` + D1 database `store-policy-radar-db` (`de2b6302-7d51-4112-b449-c0d04df92a5c`), apply migration remote và cập nhật `wrangler.toml`.
 - [x] Nạp secrets `GEMINI_API_KEY` và `ADMIN_TOKEN` lên Cloudflare Worker.
 - [x] Tạo môi trường staging riêng (`store-policy-radar-staging` + `store-policy-radar-db-staging` `dfff55f5-b5d5-440c-a71d-52761af1c71c`), apply migration + seed dữ liệu mẫu và deploy để FE test độc lập.
-- [ ] (Trước khi test Chặng 3 trên staging) Nạp `GEMINI_API_KEY` & `ADMIN_TOKEN` cho Worker staging (`npx wrangler secret put ... --env staging`).
+- [x] (Trước khi test Chặng 3 trên staging) Nạp `GEMINI_API_KEY` & `ADMIN_TOKEN` cho Worker staging (`npx wrangler secret put ... --env staging`). _(Đã nạp & rotate token riêng cho staging và prod)_
 - [ ] (Cho `score.ts` ở Chặng 3) Chuẩn bị danh sách profile 10–12 app thật (permissions, sdks, target_sdk, category, markets) để nạp vào bảng `apps`.

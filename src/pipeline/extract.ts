@@ -6,7 +6,7 @@ import {
   buildExtractPrompt,
   callStructuredLlm,
   extractOutputSchema,
-  getExtractFallbackModel,
+  getExtractFallbackModels,
   getExtractModel,
   LlmError,
   type ExtractOutput,
@@ -22,6 +22,13 @@ export type { EventType, ExtractedAffects } from '../contracts/api';
  * against the normalized original item text (see `technical-debt-be-classify.md` Section 4).
  */
 export const EVIDENCE_MISMATCH_CONFIDENCE_CAP = 0.4;
+
+/**
+ * Tight per-tier timeouts when a fallback chain is configured, preventing Free Tier
+ * 503/stall spikes on higher tiers from exhausting Cloudflare Worker request budgets.
+ */
+export const EXTRACT_FAILOVER_TIMEOUT_MS = 12_000;
+export const EXTRACT_FINAL_FALLBACK_TIMEOUT_MS = 15_000;
 
 export interface ExtractedPolicy {
   type: EventType;
@@ -103,16 +110,26 @@ function dedupeStrings(values: string[]): string[] {
   return out;
 }
 
-function resolveExtractThinkingLevel(model: string): GeminiThinkingLevel {
-  // `low` keeps Gemini 4 Hydrogen latency and token spend tight inside Cloudflare Workers.
-  if (model.startsWith('gemini-3.5-flash-lite') || model.startsWith('gemini-3.1-flash-lite')) {
-    return 'minimal';
-  }
+function resolveExtractThinkingLevel(_model: string): GeminiThinkingLevel {
+  // `low` is supported across Gemini 4 (`gemini-4-hydrogen`), `gemini-3.8-flash`, and
+  // `gemini-3.5-flash-lite`, balancing verbatim quote accuracy with low Worker latency.
   return 'low';
 }
 
+function resolveExtractModelChain(env: Env): string[] {
+  const primaryModel = getExtractModel(env);
+  const chain: string[] = [primaryModel];
+  for (const fallbackModel of getExtractFallbackModels(env)) {
+    if (!chain.includes(fallbackModel)) {
+      chain.push(fallbackModel);
+    }
+  }
+  return chain;
+}
+
 /**
- * Structured policy extraction using Gemini (`gemini-4-hydrogen`) + Zod validation
+ * Structured policy extraction using Gemini (`gemini-4-hydrogen` with automatic transient-error
+ * fallback chain, e.g. `gemini-3.8-flash` -> `gemini-3.5-flash-lite`) + Zod validation
  * and mandatory deterministic guardrails:
  * 1. Official = Truth: hard-forces `effective_date = null` whenever `source.trust !== 'official'`.
  * 2. Verbatim evidence check: verifies `evidence_quote` against normalized original text and
@@ -124,9 +141,8 @@ export async function extractPolicy(
   env: Env,
   options: ExtractPolicyOptions = {},
 ): Promise<ExtractedPolicy> {
-  const primaryModel = getExtractModel(env);
-  const fallbackModel = getExtractFallbackModel(env);
-  const hasDistinctFallback = fallbackModel !== null && fallbackModel !== primaryModel;
+  const modelChain = resolveExtractModelChain(env);
+  const hasFallbackChain = modelChain.length > 1;
   const prompt = buildExtractPrompt({
     sourceId: source.id,
     sourceName: source.name,
@@ -139,62 +155,71 @@ export async function extractPolicy(
     publishedAt: item.publishedAt ?? null,
   });
 
-  let raw: ExtractOutput;
-  try {
-    const primaryLlmOptions: StructuredLlmOptions = hasDistinctFallback
+  let raw: ExtractOutput | undefined;
+  for (let tierIndex = 0; tierIndex < modelChain.length; tierIndex += 1) {
+    const model = modelChain[tierIndex];
+    if (!model) {
+      continue;
+    }
+    const nextModel = modelChain[tierIndex + 1];
+    const hasNextFallback = nextModel !== undefined;
+
+    // When another fallback tier is ready, fail over immediately on transient errors/timeouts
+    // (`maxRetries: 0`, `12s` timeout) so a single batch stays fast within Workers Free limits.
+    const tierLlmOptions: StructuredLlmOptions = hasFallbackChain
       ? {
           ...options.llmOptions,
-          maxRetries: options.llmOptions?.maxRetries ?? 1,
+          maxRetries: options.llmOptions?.maxRetries ?? (hasNextFallback ? 0 : 1),
+          timeoutMs:
+            options.llmOptions?.timeoutMs ??
+            (hasNextFallback ? EXTRACT_FAILOVER_TIMEOUT_MS : EXTRACT_FINAL_FALLBACK_TIMEOUT_MS),
         }
       : (options.llmOptions ?? {});
 
-    raw = await callStructuredLlm(
-      {
-        model: primaryModel,
-        systemPrompt: prompt.systemPrompt,
-        userPrompt: prompt.userPrompt,
-        schema: extractOutputSchema,
-        maxOutputTokens: 2_048,
-        thinkingLevel: resolveExtractThinkingLevel(primaryModel),
+    try {
+      raw = await callStructuredLlm(
+        {
+          model,
+          systemPrompt: prompt.systemPrompt,
+          userPrompt: prompt.userPrompt,
+          schema: extractOutputSchema,
+          maxOutputTokens: 2_048,
+          thinkingLevel: resolveExtractThinkingLevel(model),
+          sourceId: source.id,
+          step: tierIndex === 0 ? 'extract.llm' : 'extract.llm.fallback',
+        },
+        env,
+        tierLlmOptions,
+      );
+      break;
+    } catch (error: unknown) {
+      const shouldFallback = hasNextFallback && error instanceof LlmError && error.retryable;
+      if (!shouldFallback) {
+        throw error;
+      }
+
+      logJson({
+        level: 'warn',
         sourceId: source.id,
-        step: 'extract.llm',
-      },
-      env,
-      primaryLlmOptions,
-    );
-  } catch (error: unknown) {
-    const shouldFallback = hasDistinctFallback && error instanceof LlmError && error.retryable;
-    if (!shouldFallback) {
-      throw error;
+        step: 'extract.fallback',
+        msg: 'Extract model failed with transient error; falling back to next model tier',
+        meta: {
+          failedModel: model,
+          nextModel,
+          tierIndex,
+          code: error.code,
+          status: error.status,
+        },
+      });
     }
+  }
 
-    logJson({
-      level: 'warn',
-      sourceId: source.id,
-      step: 'extract.fallback',
-      msg: 'Primary extract model failed with transient error; retrying with fallback model',
-      meta: {
-        primaryModel,
-        fallbackModel,
-        code: error.code,
-        status: error.status,
-      },
+  if (raw === undefined) {
+    throw new LlmError({
+      code: 'NETWORK_ERROR',
+      message: 'Extract model chain produced no output',
+      retryable: true,
     });
-
-    raw = await callStructuredLlm(
-      {
-        model: fallbackModel,
-        systemPrompt: prompt.systemPrompt,
-        userPrompt: prompt.userPrompt,
-        schema: extractOutputSchema,
-        maxOutputTokens: 2_048,
-        thinkingLevel: resolveExtractThinkingLevel(fallbackModel),
-        sourceId: source.id,
-        step: 'extract.llm.fallback',
-      },
-      env,
-      options.llmOptions,
-    );
   }
 
   // Guardrail #1: Official = Truth, Community = Signal.

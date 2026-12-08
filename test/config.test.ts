@@ -77,7 +77,12 @@ describe('config loader and Zod validation', () => {
 
     expect(config.keywords.include).toContain('policy');
     expect(config.keywords.include).toContain('privacy manifest');
-    expect(config.keywords.include).toHaveLength(17);
+    expect(config.keywords.include).toContain('requirement');
+    expect(config.keywords.include).toContain('developer verification');
+    expect(config.keywords.include).toContain('quality standard');
+    expect(config.keywords.include).toContain('app review');
+    expect(config.keywords.include).toContain('in-app purchase');
+    expect(config.keywords.include).toHaveLength(22);
     expect(config.keywords.exclude).toEqual(['job', 'hiring']);
   });
 

@@ -5,11 +5,14 @@ import {
   buildTriagePrompt,
   callStructuredLlm,
   callStructuredLlmWithMeta,
+  DEFAULT_GEMINI_EXTRACT_FALLBACK_MODELS,
   DEFAULT_GEMINI_EXTRACT_MODEL,
   DEFAULT_GEMINI_TRIAGE_MODEL,
   EXTRACT_BODY_MAX_CHARS,
   extractOutputSchema,
   GEMINI_INTERACTIONS_URL,
+  getExtractFallbackModel,
+  getExtractFallbackModels,
   getExtractModel,
   getTriageModel,
   LlmError,
@@ -101,6 +104,31 @@ describe('LLM model resolution & Gemini JSON Schema conversion', () => {
     );
     expect(getTriageModel(makeTestEnv({ GEMINI_TRIAGE_MODEL: 'gemini-3.5-flash-lite' }))).toBe(
       'gemini-3.5-flash-lite',
+    );
+
+    // Fallback chain defaults, comma-separated parsing, deduplication, and opt-out
+    expect(
+      getExtractFallbackModels(makeTestEnv({ GEMINI_EXTRACT_FALLBACK_MODEL: undefined })),
+    ).toEqual([...DEFAULT_GEMINI_EXTRACT_FALLBACK_MODELS]);
+    expect(getExtractFallbackModel(makeTestEnv({ GEMINI_EXTRACT_FALLBACK_MODEL: undefined }))).toBe(
+      'gemini-3.8-flash',
+    );
+    expect(
+      getExtractFallbackModels(
+        makeTestEnv({
+          GEMINI_EXTRACT_FALLBACK_MODEL:
+            ' gemini-3.8-flash , gemini-3.5-flash-lite, gemini-3.8-flash , ',
+        }),
+      ),
+    ).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+    expect(
+      getExtractFallbackModels(makeTestEnv({ GEMINI_EXTRACT_FALLBACK_MODEL: 'none' })),
+    ).toEqual([]);
+    expect(
+      getExtractFallbackModel(makeTestEnv({ GEMINI_EXTRACT_FALLBACK_MODEL: 'off' })),
+    ).toBeNull();
+    expect(getExtractFallbackModels(makeTestEnv({ GEMINI_EXTRACT_FALLBACK_MODEL: '   ' }))).toEqual(
+      [],
     );
   });
 
