@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       source_ids:
-        description: 'Comma-separated source IDs (defaults to play_policy_deadlines,play_console_announcements)'
+        description: 'Comma-separated source IDs (defaults to play_policy_deadlines,play_console_announcements,forum_play_dev_community)'
         required: false
-        default: 'play_policy_deadlines,play_console_announcements'
+        default: 'play_policy_deadlines,play_console_announcements,forum_play_dev_community'
 
 permissions:
   contents: read
@@ -38,7 +38,7 @@ jobs:
         env:
           WORKER_URL: ${{ secrets.WORKER_URL }}
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
-          SOURCE_IDS: ${{ inputs.source_ids || 'play_policy_deadlines,play_console_announcements' }}
+          SOURCE_IDS: ${{ inputs.source_ids || 'play_policy_deadlines,play_console_announcements,forum_play_dev_community' }}
         run: |
           if [ -z "$WORKER_URL" ] || [ -z "$ADMIN_TOKEN" ]; then
             if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then

@@ -7,7 +7,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parse as parseYaml } from 'yaml';
 
 const USER_AGENT = 'StorePolicyRadarBot/0.1';
-const DEFAULT_SOURCE_IDS = ['play_policy_deadlines', 'play_console_announcements'];
+const DEFAULT_SOURCE_IDS = [
+  'play_policy_deadlines',
+  'play_console_announcements',
+  'forum_play_dev_community',
+];
 const FETCH_TIMEOUT_MS = 25_000;
 const SAME_HOST_DELAY_MS = 5_000;
 

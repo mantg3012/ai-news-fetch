@@ -22,7 +22,7 @@ export const EXTRACT_SYSTEM_PROMPT = [
   '   - `other`: Compliance-relevant notice that does not fit above.',
   '2. Official = Truth, Community = Signal (`effective_date`):',
   '   - If `source_metadata.trust` is NOT `official` (i.e. `community` or `news`), you MUST set `effective_date` to `null`.',
-  '   - Even for `official` sources, ONLY set `effective_date` (`YYYY-MM-DD`) when an explicit calendar date is stated in the text. Never guess or fabricate a date.',
+  '   - Even for `official` sources, ONLY set `effective_date` (`YYYY-MM-DD`) when an explicit calendar date WITH a clear year is stated for a policy requirement or deadline. Never invent a year or extract an unrelated historical date (such as a past rollout date without an explicit year).',
   '3. Verbatim Evidence (`evidence_quote`):',
   '   - Copy a contiguous verbatim excerpt (1-2 sentences) character-for-character from `<body>` (or `<title>` if body is empty) proving the policy requirement or deadline.',
   '   - Do NOT translate, paraphrase, add ellipses in the middle, or alter spelling/punctuation.',

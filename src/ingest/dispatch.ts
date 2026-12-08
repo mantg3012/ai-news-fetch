@@ -6,7 +6,9 @@ import {
   parseJsonBody,
   verifyAdminToken,
 } from '../api/http';
+import { forumCollector } from '../collectors/forum';
 import { htmlDiffCollector } from '../collectors/htmlDiff';
+import { redditCollector } from '../collectors/reddit';
 import { rssCollector } from '../collectors/rss';
 import type { Collector } from '../collectors/types';
 import { loadConfig, type SourceConfig } from '../config';
@@ -49,8 +51,10 @@ function getCollector(source: SourceConfig): Collector {
       return rssCollector;
     case 'html_diff':
       return htmlDiffCollector;
-    default:
-      throw new Error(`collector ${source.kind} not implemented`);
+    case 'forum':
+      return forumCollector;
+    case 'reddit':
+      return redditCollector;
   }
 }
 
@@ -132,8 +136,9 @@ export async function runSource(
   let duplicates = 0;
 
   try {
-    // RSS first run marks historical items as already digested so old posts do not spam the first digest.
-    const markDigested = source.kind === 'rss' && (await isFirstSourceRun(env.DB, sourceId));
+    // Non-diff stream sources (rss, forum, reddit) mark historical items on their very first run
+    // as already digested so old posts do not spam the first daily digest.
+    const markDigested = source.kind !== 'html_diff' && (await isFirstSourceRun(env.DB, sourceId));
     const collector = getCollector(source);
     const collectOptions =
       options.prefetchedBody !== undefined ? { prefetchedBody: options.prefetchedBody } : undefined;

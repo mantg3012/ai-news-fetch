@@ -346,9 +346,9 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
       SELF: fakeSelf,
     };
 
-    // 12-hour cron dispatches exact 5 html_diff sources
+    // 12-hour cron dispatches exact 6 sources (5 html_diff + low-frequency Google Play Community forum)
     await dispatchCron('0 */12 * * *', envWithSelf, { sameHostDelayMs: 0 });
-    expect(recordedCalls).toHaveLength(5);
+    expect(recordedCalls).toHaveLength(6);
 
     const dispatchedIds = recordedCalls
       .map((call) => new URL(call.url).searchParams.get('source'))
@@ -357,6 +357,7 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
       'android_play_policies',
       'apple_review_guidelines',
       'apple_upcoming_requirements',
+      'forum_play_dev_community',
       'play_console_announcements',
       'play_policy_deadlines',
     ]);
@@ -393,6 +394,7 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
     const hostMap: Record<string, string> = {
       play_policy_deadlines: 'support.google.com',
       play_console_announcements: 'support.google.com',
+      forum_play_dev_community: 'support.google.com',
       android_play_policies: 'developer.android.com',
       apple_review_guidelines: 'developer.apple.com',
       apple_upcoming_requirements: 'developer.apple.com',
@@ -431,8 +433,8 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
     );
 
     expect(maxSameHostConcurrency).toBe(1);
-    // Two hosts (`support.google.com`, `developer.apple.com`) each have 2 sources -> 2 polite delays
-    expect(sleepCalls).toEqual([2_000, 2_000]);
+    // `support.google.com` has 3 sources (2 delays) + `developer.apple.com` has 2 sources (1 delay) -> 3 polite delays
+    expect(sleepCalls).toEqual([2_000, 2_000, 2_000]);
 
     // EXTERNAL_CRAWL_SOURCES skips Google Support sources cleanly
     const dispatchedAfterExternal: string[] = [];
@@ -453,7 +455,8 @@ describe('crawler dispatch, admin endpoint, and cron', () => {
         ...env,
         ADMIN_TOKEN: TEST_ADMIN_TOKEN,
         SELF: trackingSelf,
-        EXTERNAL_CRAWL_SOURCES: 'play_policy_deadlines, play_console_announcements',
+        EXTERNAL_CRAWL_SOURCES:
+          'play_policy_deadlines, play_console_announcements, forum_play_dev_community',
       },
       { sameHostDelayMs: 0 },
     );

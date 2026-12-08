@@ -47,7 +47,7 @@ describe('config loader and Zod validation', () => {
   it('loads and validates bundled config/sources.yaml and config/keywords.yaml', () => {
     const config = loadConfig();
 
-    expect(config.sources).toHaveLength(7);
+    expect(config.sources).toHaveLength(18);
     expect(getSourcesConfig()).toEqual(config.sources);
     expect(getKeywordsConfig()).toEqual(config.keywords);
 
@@ -60,12 +60,31 @@ describe('config loader and Zod validation', () => {
       'apple_dev_news',
       'apple_review_guidelines',
       'apple_upcoming_requirements',
+      'news_9to5google',
+      'news_9to5mac',
+      'news_macrumors',
+      'news_techcrunch_apps',
+      'forum_apple_app_review',
+      'forum_play_dev_community',
+      'forum_hn_google_play',
+      'forum_hn_app_store',
+      'reddit_androiddev',
+      'reddit_iosprogramming',
+      'reddit_appdevelopers',
     ]);
 
-    for (const source of config.sources) {
-      expect(source.trust).toBe('official');
-      expect(source.enabled).toBe(true);
-    }
+    const officialSources = config.sources.filter((source) => source.trust === 'official');
+    const newsSources = config.sources.filter((source) => source.trust === 'news');
+    const communitySources = config.sources.filter((source) => source.trust === 'community');
+    expect(officialSources).toHaveLength(7);
+    expect(newsSources).toHaveLength(4);
+    expect(communitySources).toHaveLength(7);
+
+    // 15 enabled immediately (7 official + 4 news + 4 forum/HN); 3 Reddit sources await OAuth secrets
+    expect(config.sources.filter((source) => source.enabled)).toHaveLength(15);
+    expect(
+      config.sources.filter((source) => source.kind === 'reddit').every((s) => !s.enabled),
+    ).toBe(true);
 
     const htmlDiffSources = config.sources.filter((source) => source.kind === 'html_diff');
     expect(htmlDiffSources).toHaveLength(5);

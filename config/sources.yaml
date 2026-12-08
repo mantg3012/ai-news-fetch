@@ -65,3 +65,99 @@ sources:
     schedule: '0 */12 * * *'
     selector: main
     section_by: h2
+
+  # --- Phase 2: Tech News RSS (trust: news -> never sets effective_date) ---
+  - id: news_9to5google
+    name: 9to5Google
+    platform: android
+    trust: news
+    kind: rss
+    url: https://9to5google.com/feed/
+    schedule: '0 * * * *'
+
+  - id: news_9to5mac
+    name: 9to5Mac
+    platform: ios
+    trust: news
+    kind: rss
+    url: https://9to5mac.com/feed/
+    schedule: '0 * * * *'
+
+  - id: news_macrumors
+    name: MacRumors
+    platform: ios
+    trust: news
+    kind: rss
+    url: https://feeds.macrumors.com/MacRumors-All
+    schedule: '0 * * * *'
+
+  - id: news_techcrunch_apps
+    name: TechCrunch – Apps
+    platform: both
+    trust: news
+    kind: rss
+    url: https://techcrunch.com/category/apps/feed/
+    schedule: '0 * * * *'
+
+  # --- Phase 2: Community Forums & Hacker News (trust: community -> signal only) ---
+  - id: forum_apple_app_review
+    name: Apple Developer Forums – App Review
+    platform: ios
+    trust: community
+    kind: forum
+    url: https://developer.apple.com/forums/tags/app-review
+    schedule: '0 * * * *'
+    selector: main
+
+  - id: forum_play_dev_community
+    name: Google Play Developer Community
+    platform: android
+    trust: community
+    kind: forum
+    url: https://support.google.com/googleplay/android-developer/threads?hl=en
+    schedule: '0 */12 * * *'
+    selector: article
+
+  - id: forum_hn_google_play
+    name: Hacker News – Google Play
+    platform: android
+    trust: community
+    kind: forum
+    url: https://hn.algolia.com/api/v1/search_by_date?query=%22Google%20Play%22&tags=story&hitsPerPage=20
+    schedule: '0 * * * *'
+
+  - id: forum_hn_app_store
+    name: Hacker News – App Store
+    platform: ios
+    trust: community
+    kind: forum
+    url: https://hn.algolia.com/api/v1/search_by_date?query=%22App%20Store%22&tags=story&hitsPerPage=20
+    schedule: '0 * * * *'
+
+  # --- Phase 2: Reddit OAuth (enable after setting REDDIT_CLIENT_ID & REDDIT_CLIENT_SECRET) ---
+  - id: reddit_androiddev
+    name: Reddit – r/androiddev
+    platform: android
+    trust: community
+    kind: reddit
+    url: https://oauth.reddit.com/r/androiddev/new?limit=25
+    schedule: '0 * * * *'
+    enabled: false
+
+  - id: reddit_iosprogramming
+    name: Reddit – r/iOSProgramming
+    platform: ios
+    trust: community
+    kind: reddit
+    url: https://oauth.reddit.com/r/iOSProgramming/new?limit=25
+    schedule: '0 * * * *'
+    enabled: false
+
+  - id: reddit_appdevelopers
+    name: Reddit – r/AppDevelopers
+    platform: both
+    trust: community
+    kind: reddit
+    url: https://oauth.reddit.com/r/AppDevelopers/new?limit=25
+    schedule: '0 * * * *'
+    enabled: false

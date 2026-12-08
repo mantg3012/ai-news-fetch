@@ -23,6 +23,7 @@ import playPolicyDeadlinesModifiedHtml from './fixtures/html/play_policy_deadlin
 const PLAY_DEADLINES_URL = 'https://support.google.com/googleplay/android-developer/table/12921780';
 const PLAY_ANNOUNCEMENTS_URL =
   'https://support.google.com/googleplay/android-developer/announcements/13412212';
+const PLAY_COMMUNITY_URL = 'https://support.google.com/googleplay/android-developer/threads?hl=en';
 const ANDROID_POLICIES_URL = 'https://developer.android.com/distribute/play-policies';
 const APPLE_GUIDELINES_URL = 'https://developer.apple.com/app-store/review/guidelines/';
 const APPLE_UPCOMING_URL = 'https://developer.apple.com/support/upcoming-requirements/';
@@ -257,12 +258,16 @@ describe('End-to-end backend connection (Crawler -> D1 -> AI Classify -> REST AP
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = getRequestUrl(input);
 
-      if (url === PLAY_DEADLINES_URL || url === PLAY_ANNOUNCEMENTS_URL) {
+      if (
+        url === PLAY_DEADLINES_URL ||
+        url === PLAY_ANNOUNCEMENTS_URL ||
+        url === PLAY_COMMUNITY_URL
+      ) {
         googleInFlight += 1;
         maxGoogleConcurrency = Math.max(maxGoogleConcurrency, googleInFlight);
         if (url === PLAY_DEADLINES_URL) {
           googleDeadlinesHits += 1;
-        } else {
+        } else if (url === PLAY_ANNOUNCEMENTS_URL) {
           googleAnnouncementsHits += 1;
         }
         callOrder.push(`crawl:${url}`);

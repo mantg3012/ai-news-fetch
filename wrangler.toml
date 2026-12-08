@@ -19,7 +19,7 @@ GEMINI_EXTRACT_MODEL = "gemini-4-hydrogen"
 GEMINI_EXTRACT_FALLBACK_MODEL = "gemini-3.8-flash,gemini-3.5-flash-lite"
 # Uncomment after switching .github/workflows/crawl-google-support.yml secrets to production
 # so Cloudflare cron skips support.google.com sources crawled via GitHub Actions:
-# EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements"
+# EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements,forum_play_dev_community"
 
 [observability]
 enabled = true
@@ -59,7 +59,7 @@ GEMINI_TRIAGE_MODEL = "gemini-3.5-flash-lite"
 GEMINI_EXTRACT_MODEL = "gemini-4-hydrogen"
 GEMINI_EXTRACT_FALLBACK_MODEL = "gemini-3.8-flash,gemini-3.5-flash-lite"
 # GitHub Actions currently crawls support.google.com sources into staging
-EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements"
+EXTERNAL_CRAWL_SOURCES = "play_policy_deadlines,play_console_announcements,forum_play_dev_community"
 
 [[env.staging.d1_databases]]
 binding = "DB"
