@@ -19,6 +19,34 @@ const DEFAULT_SOURCE_IDS = [
 const FETCH_TIMEOUT_MS = 25_000;
 const SAME_HOST_DELAY_MS = 5_000;
 const CROSS_HOST_DELAY_MS = 1_000;
+const MAX_TRANSIENT_RETRIES = 1;
+const RETRY_BACKOFF_MS = 2_000;
+
+async function withTransientRetry(label, fn) {
+  let lastError;
+  for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isNonRetryable = /HTTP 4\d\d/.test(msg);
+      if (isNonRetryable || attempt >= MAX_TRANSIENT_RETRIES) {
+        throw err;
+      }
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          sourceId: null,
+          step: 'external_crawl.retry',
+          msg: `Retrying ${label} after transient error: ${msg}`,
+        }),
+      );
+      await sleep(RETRY_BACKOFF_MS * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
 
 /**
  * Slices a simple tag region (e.g. `<article ...>...</article>`) so only the relevant
@@ -136,7 +164,9 @@ async function main() {
   for (let i = 0; i < sources.length; i += 1) {
     const source = sources[i];
     try {
-      const fullHtml = await fetchUpstreamHtml(source.url);
+      const fullHtml = await withTransientRetry(`fetch:${source.id}`, () =>
+        fetchUpstreamHtml(source.url),
+      );
       const regionHtml =
         typeof source.selector === 'string'
           ? sliceSelectorRegion(fullHtml, source.selector)
@@ -152,7 +182,9 @@ async function main() {
           }),
         );
       } else {
-        const result = await pushToWorker(workerUrl, adminToken, source.id, regionHtml);
+        const result = await withTransientRetry(`push:${source.id}`, () =>
+          pushToWorker(workerUrl, adminToken, source.id, regionHtml),
+        );
         console.log(
           JSON.stringify({
             level: result.error ? 'error' : 'info',
@@ -169,12 +201,15 @@ async function main() {
       }
     } catch (err) {
       hasError = true;
+      const baseMsg = err instanceof Error ? err.message : String(err);
+      const causeMsg =
+        err instanceof Error && err.cause instanceof Error ? ` (${err.cause.message})` : '';
       console.error(
         JSON.stringify({
           level: 'error',
           sourceId: source.id,
           step: 'external_crawl',
-          msg: err instanceof Error ? err.message : String(err),
+          msg: `${baseMsg}${causeMsg}`,
         }),
       );
     }
